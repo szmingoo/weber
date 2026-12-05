@@ -1,0 +1,31 @@
+.code-review-notice { margin-bottom: 16px; }
+.scan-report { overflow-wrap: anywhere; }
+.scan-report section + section { margin-top: 28px; }
+.scan-report .scan-report-paragraph { margin: 8px 0; white-space: pre-line; }
+.scan-report-location { display: block; }
+.scan-report table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 12px 0; }
+.scan-report td, .scan-report th { padding: 7px 10px; border: 1px solid #8293a566; text-align: left; vertical-align: top; }
+.scan-report th { background: #8293a51a; }
+.code-review-link { overflow-wrap: anywhere; }
+.code-review-created-at { white-space: nowrap; }
+.code-review-meta { margin-bottom: 12px; }
+.code-review-processing { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 36px; }
+
+.code-review-finding {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid #e4ebf3;
+  border-radius: 8px;
+}
+
+.code-review-finding details > summary { cursor: pointer; }
+.code-review-markdown { margin-top: 12px; line-height: 1.7; overflow-wrap: anywhere; overflow-x: auto; }
+.code-review-markdown > :first-child { margin-top: 0; }
+.code-review-markdown > :last-child { margin-bottom: 0; }
+.code-review-markdown table { border-collapse: collapse; }
+.code-review-markdown td, .code-review-markdown th { border: 1px solid #1b405a; padding: 6px 10px; }
+.code-review-markdown th { background: #0a2035; text-align: left; }
+.code-review-markdown pre, .code-review-finding pre { overflow: auto; background: #0a1a2e; color: #daf3ff; padding: 10px; border-radius: 6px; border: 1px solid #102d43; }
+.code-review-markdown pre code, .code-review-finding pre code { background: transparent; color: inherit; padding: 0; }
+.code-review-markdown :not(pre) > code { background: #0a1a2e; color: #daf3ff; padding: 1px 5px; border-radius: 4px; }
+

@@ -1,0 +1,14 @@
+FROM python:3.12-slim-trixie
+
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir semgrep==1.158.0 ruff==0.14.10 pyyaml==6.0.3
+RUN mkdir -p /app/rules /work && chown 10001:10001 /work \
+    && curl -fsSL --retry 3 https://semgrep.dev/c/p/security-audit -o /app/rules/security.yaml \
+    && python -c "import yaml; assert yaml.safe_load(open('/app/rules/security.yaml'))['rules']"
+WORKDIR /app
+COPY performance.yaml /app/rules/performance.yaml
+COPY run_scan.py run_review.py diff_recovery.py /app/
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TMPDIR=/work HOME=/work
+USER 10001:10001
+ENTRYPOINT ["python", "/app/run_scan.py"]

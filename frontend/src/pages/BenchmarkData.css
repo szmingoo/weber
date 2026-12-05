@@ -1,0 +1,8 @@
+.benchmark-data-page { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.benchmark-data-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.benchmark-data-name { padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.benchmark-data-json { margin-top: 20px; padding: 16px; max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--app-line); border-radius: 8px; background: #07111f; color: var(--app-text); }
+.benchmark-data-image { margin-top: 20px; }
+.benchmark-data-image .ant-image { max-width: 100%; }
+.benchmark-comparison-source-error { color: #ff7875; margin-top: 6px; }
+@media (max-width: 700px) { .benchmark-data-toolbar { align-items: stretch; flex-direction: column; } }

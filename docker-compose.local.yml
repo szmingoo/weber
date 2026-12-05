@@ -1,0 +1,182 @@
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/autotest
+  SYNC_DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/autotest
+  REDIS_URL: redis://:redis@redis:6379/0
+  CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+  BUSINESS_AI_QUEUE: business_ai
+  CODE_REVIEW_QUEUE: code_review
+  PUBLIC_BASE_URL: http://127.0.0.1:5173
+  K6_USE_DOCKER: "false"
+  HARNESS_LAUNCH_URL: http://harness:3082/launch
+  SECURITY_ZAP_URL: http://zap:8080
+  SECURITY_ZAP_API_KEY: ${SECURITY_ZAP_API_KEY:-}
+
+x-code-review-env: &code-review-env
+  <<: *app-env
+  CODE_REVIEW_EXECUTOR: docker
+  CODE_REVIEW_IMAGE: ${CODE_REVIEW_IMAGE:-weber-code-review-dev:ocr-1.14.6}
+  CODE_SCAN_IMAGE: ${CODE_SCAN_IMAGE:-weber-code-scan-dev:1}
+
+x-backend-volumes: &backend-volumes
+  - ./backend:/app
+
+# All workers share uploaded API files and downloaded JSON through /app/data.
+x-worker: &worker
+  image: autotest-backend-dev:latest
+  environment: *app-env
+  volumes: *backend-volumes
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    backend:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: https://pypi.org/simple
+    image: autotest-backend-dev:latest
+    container_name: autotest-backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment: *code-review-env
+    volumes: *backend-volumes
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    <<: *worker
+    container_name: autotest-worker
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q celery --concurrency=1 -n worker@docker
+
+  worker-scheduled:
+    <<: *worker
+    container_name: autotest-worker-scheduled
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q scheduled --concurrency=2 -n scheduled@docker
+
+  worker-ai:
+    <<: *worker
+    container_name: autotest-worker-ai
+    command: celery -A app.workers.celery_app worker --include app.functional_testing.runner,app.requirement_review.runner,app.workers.business_automation --loglevel=info --pool=threads --without-mingle --without-gossip -Q business_ai --concurrency=4 -n ai@docker
+
+  worker-code-review:
+    <<: *worker
+    container_name: autotest-worker-code-review
+    environment: *code-review-env
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads -Q code_review --concurrency=1 -n code-review@docker
+    volumes:
+      - ./backend:/app:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  worker-prepare:
+    <<: *worker
+    container_name: autotest-worker-prepare
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_prepare --concurrency=1 -n prepare@docker
+
+  worker-reparse-parallel:
+    <<: *worker
+    container_name: autotest-worker-reparse-parallel
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_reparse --concurrency=4 -n reparse-parallel@docker
+
+  worker-small:
+    <<: *worker
+    container_name: autotest-worker-small
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_small --concurrency=4 -n small@docker
+
+  worker-medium:
+    <<: *worker
+    container_name: autotest-worker-medium
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_medium --concurrency=2 -n medium@docker
+
+  worker-large:
+    <<: *worker
+    container_name: autotest-worker-large
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_large --concurrency=1 -n large@docker
+
+  beat:
+    <<: *worker
+    container_name: autotest-beat
+    command: celery -A app.workers.celery_app beat --loglevel=info
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+      args:
+        NPM_REGISTRY: https://registry.npmjs.org/
+    image: autotest-frontend-dev:latest
+    container_name: autotest-frontend
+    command:
+      - sh
+      - -ec
+      - |
+        fingerprint=$$(sha256sum package.json package-lock.json)
+        marker=node_modules/.autotest-dependencies
+        if [ ! -f "$$marker" ] || [ "$$(cat "$$marker")" != "$$fingerprint" ]; then
+          npm ci --no-audit --no-fund
+          printf '%s\n' "$$fingerprint" > "$$marker"
+        fi
+        exec npm run dev -- --host 0.0.0.0 --port 5173
+    environment:
+      VITE_API_TARGET: http://backend:8000
+      VITE_HARNESS_TARGET: http://harness:3080
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    restart: unless-stopped
+
+  harness:
+    build:
+      context: ./harness
+      args:
+        NPM_REGISTRY: https://registry.npmjs.org/
+    image: autotest-harness:latest
+    container_name: autotest-harness
+    environment:
+      DSH_HOME: /data/home
+      DSH_PUBLIC_URL: http://127.0.0.1:3080
+      DSH_TRUSTED_HOSTS: ${DSH_TRUSTED_HOSTS:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "3080:3080"
+    volumes:
+      - harness_home:/data/home
+      - ./harness/workspace:/data/workspace
+      - ./harness/platform-theme.js:/opt/harness/platform-theme.js:ro
+      - ./harness/entrypoint.mjs:/opt/harness/entrypoint.mjs:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3082/launch').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  frontend_node_modules:
+  harness_home:

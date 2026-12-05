@@ -1,0 +1,32 @@
+# Local credentials and environment
+backend/.env
+.env
+secrets.local.ps1
+
+# Python / build caches
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local logs / editor state
+.local-run-logs/
+frontend/build*.log
+.playwright-mcp/
+tmp/
+.workbuddy/
+backend/data/automation/
+backend/data/business-automation/
+backend/data/design-comparisons/
+backend/data/benchmark-data/
+
+# Uploaded frame data
+backend/data/frame/cad/*
+!backend/data/frame/cad/.gitkeep
+backend/data/frame/catia/*
+!backend/data/frame/catia/.gitkeep

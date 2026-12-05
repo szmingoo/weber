@@ -1,0 +1,24 @@
+- insert:
+    - id: platform-theme
+      name: /opt/harness/platform-theme.js
+
+# Local LM Studio. Its optional API key stays in OPENAI_API_KEY.
+- id: llm-pi-ai
+  config:
+    providers:
+      internal:
+        displayName: LM Studio
+        apiKeyEnv: OPENAI_API_KEY
+        api: openai-completions
+        baseURL: http://host.docker.internal:1234/v1
+        models:
+          - id: minicpm-v-4.6
+            name: minicpm-v-4.6
+            contextWindow: 32768
+            maxTokens: 4096
+            input: [text, image]
+
+- id: agent-default-model
+  config:
+    provider: internal
+    model: minicpm-v-4.6

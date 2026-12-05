@@ -1,0 +1,86 @@
+# 本地中间件：数据对比、接口测试和性能测试共用。
+services:
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+    container_name: autotest-zap
+    restart: unless-stopped
+    environment:
+      SECURITY_ZAP_API_KEY: ${SECURITY_ZAP_API_KEY:-}
+      JAVA_OPTS: -Xmx1536m
+    command:
+      - sh
+      - -c
+      - 'test -n "$$SECURITY_ZAP_API_KEY" || { echo "Set SECURITY_ZAP_API_KEY in .env"; exit 1; }; exec zap.sh -daemon -host 0.0.0.0 -port 8080 -config api.key="$$SECURITY_ZAP_API_KEY" -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true'
+    volumes:
+      - ./backend/app/security_testing/zap_scripts:/opt/autotest-zap:ro
+    tmpfs:
+      - /home/zap/.ZAP:uid=1000,gid=1000,mode=0700,exec
+    shm_size: 1gb
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,urllib.request; r=urllib.request.Request('http://localhost:8080/JSON/core/view/version/',headers={'X-ZAP-API-Key':os.environ['SECURITY_ZAP_API_KEY']}); urllib.request.urlopen(r,timeout=10)"]
+      interval: 15s
+      timeout: 12s
+      start_period: 90s
+      retries: 20
+
+  postgres:
+    image: weber-postgres:16-alpine
+    container_name: autotest-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: autotest
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d autotest"]
+      interval: 5s
+      timeout: 5s
+      start_period: 10s
+      retries: 20
+
+  redis:
+    image: weber-redis:7-alpine
+    container_name: autotest-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "redis"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "redis", "ping"]
+      interval: 5s
+      timeout: 5s
+      start_period: 5s
+      retries: 20
+
+  rabbitmq:
+    image: weber-rabbitmq:3-management-alpine
+    container_name: autotest-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_VHOST: "/"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 20
+
+volumes:
+  pgdata:
+    name: autotest-pgdata
+  rabbitdata:
+    name: autotest-rabbitdata

@@ -1,0 +1,16 @@
+.security-page { display: flex; flex-direction: column; gap: 20px; }
+.security-heading { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+.security-heading > .ant-tag { margin-left: auto; }
+.security-intro .ant-steps { max-width: 800px; }
+.security-auth-form { margin-top: 26px; max-width: 1100px; }
+.security-auth-form .ant-form-item { margin-bottom: 16px; }
+.security-header-label.ant-typography { margin-bottom: 8px; }
+.security-header-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 16px; }
+.security-header-fields .ant-form-item { min-width: 0; }
+.security-start-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; }
+.security-page-url { overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  .security-heading { flex-wrap: wrap; }
+  .security-heading > .ant-tag { margin-left: 0; }
+  .security-start-row { align-items: stretch; flex-direction: column; }
+}

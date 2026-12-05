@@ -1,0 +1,36 @@
+rules:
+  - id: array-copy-in-reduce
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: 每次迭代都会复制累计数组。可以使用 push 收集结果，避免重复分配。
+    pattern: $XS.reduce(($ACC, $X) => [...$ACC, $VALUE], [])
+  - id: object-copy-in-reduce
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: 每轮迭代都会复制已有属性。可以在新建的累计对象上更新对应字段。
+    pattern: "$XS.reduce(($ACC, $X) => ({...$ACC, [$K]: $V}), {})"
+  - id: java-regex-in-loop
+    languages: [java]
+    severity: WARNING
+    message: 循环内反复编译固定正则表达式。可在进入循环前编译并复用 Pattern。
+    patterns:
+      - pattern-either:
+          - pattern-inside: 'for (...) { ... }'
+          - pattern-inside: 'while (...) { ... }'
+      - pattern: java.util.regex.Pattern.compile("...")
+  - id: go-regex-in-loop
+    languages: [go]
+    severity: WARNING
+    message: 循环内反复编译固定正则表达式。可将编译移到循环外。
+    patterns:
+      - pattern-inside: 'for ... { ... }'
+      - pattern-either:
+          - pattern: regexp.MustCompile("...")
+          - pattern: regexp.Compile("...")
+  - id: cpp-vector-erase-front-in-loop
+    languages: [cpp]
+    severity: INFO
+    message: 对顺序容器反复删除首元素可能产生大量搬移。请确认容器类型，评估索引遍历或双端队列。
+    patterns:
+      - pattern-inside: 'while (...) { ... }'
+      - pattern: $V.erase($V.begin())

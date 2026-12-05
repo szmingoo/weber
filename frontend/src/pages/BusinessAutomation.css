@@ -1,0 +1,225 @@
+.automation-page { padding: 24px; }
+
+.automation-heading,
+.automation-filters,
+.automation-filter-fields,
+.automation-heading-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.automation-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.automation-heading-title h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.automation-heading-title span,
+.automation-muted {
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.automation-filters {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.automation-filter-fields { flex: 1; flex-wrap: wrap; min-width: 0; }
+.automation-filter-fields .ant-input-affix-wrapper { width: min(280px, 100%); }
+.automation-filter-fields .ant-select { width: 148px; }
+.automation-list-error,
+.automation-drawer-alert { margin-bottom: 14px; }
+.automation-page .ant-empty { margin-block: 44px; }
+
+.automation-case-title {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.automation-page time { font-variant-numeric: tabular-nums; }
+.automation-actions { white-space: nowrap; }
+.automation-actions .ant-btn-link { padding-inline: 4px; }
+.automation-dialog-title { overflow-wrap: anywhere; }
+
+.automation-mobile-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0 0 12px;
+  list-style: none;
+}
+
+.automation-mobile-list li {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+.automation-mobile-title,
+.automation-mobile-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.automation-mobile-title .ant-tag,
+.automation-mobile-meta .ant-tag { margin-inline-end: 0; }
+.automation-mobile-meta { flex-wrap: wrap; color: var(--app-muted); font-size: 12px; }
+
+.automation-report-picker {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 320px);
+  justify-content: start;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.automation-report-picker label { color: var(--app-muted); }
+.automation-report {
+  display: grid;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+
+.automation-report-section {
+  min-width: 0;
+}
+
+.automation-report-section h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.automation-report-image {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+}
+
+textarea.automation-script-editor {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  tab-size: 4;
+}
+
+.automation-record-browser {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  background: var(--app-panel, var(--app-card));
+}
+
+.automation-record-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.automation-record-controls > span { color: var(--app-muted); }
+
+.automation-record-toolbar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+
+.automation-record-toolbar .ant-input { min-width: 0; }
+
+.automation-record-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(240px, 65vh, 660px);
+  overflow: hidden;
+  border-top: 1px solid var(--app-line);
+  outline: none;
+  overscroll-behavior: contain;
+  background: var(--app-bg);
+  color: var(--app-muted);
+}
+
+.automation-record-stage:focus-visible { box-shadow: inset 0 0 0 2px var(--app-primary); }
+
+.automation-record-shot {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.automation-record-warning {
+  flex: 0 0 auto;
+  max-height: 24vh;
+  margin-bottom: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.automation-recorder-modal .ant-btn-primary:disabled {
+  background: var(--app-panel);
+  border-color: var(--app-line);
+  color: var(--app-muted);
+  box-shadow: none;
+}
+.automation-record-modal-full { overflow: hidden; }
+
+.automation-record-modal-full .ant-modal {
+  max-width: 100vw;
+  margin: 0;
+  padding: 0;
+}
+
+.automation-record-modal-full .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  border-radius: 0;
+}
+
+.automation-record-modal-full .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.automation-record-modal-full .automation-record-browser,
+.automation-record-modal-full .automation-record-stage {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+@media (max-width: 650px) {
+  .automation-page { padding: 16px; }
+  .automation-filters { align-items: flex-start; }
+  .automation-filter-fields { gap: 8px; }
+  .automation-report-picker { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
