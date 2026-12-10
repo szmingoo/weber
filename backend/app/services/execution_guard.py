@@ -4,11 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, selectinload
 
-from app.compare.json_compare import format_compare_json_result
+from app.services.execution_result import format_compare_json_result
 from app.config import settings
-from app.models import ExecutionPhase, TaskExecution, TaskStatus, TestClientData, TestTask
+from app.models import ExecutionPhase, TaskExecution, TaskStatus, TestTask
 from app.services.execution_phase import COMPARE_OPEN, execution_compare_finished
-from app.services.pair_queue import release_and_dispatch_ids
 from app.services.schedule_timing import shanghai_now
 
 TASK_BUSY = "任务执行中"
@@ -104,32 +103,13 @@ def close_stale_open_executions(db: Session) -> tuple[int, list[int]]:
         .all()
     )
     closed = 0
-    pairs: list[tuple[str, str]] = []
     schedule_ids: list[int] = []
     for execution in rows:
         fail_close_execution(execution, STALE_EXECUTION_ERROR)
         if execution.schedule_id:
             schedule_ids.append(execution.schedule_id)
-        if execution.online_engineering_id and execution.offline_engineering_id:
-            pairs.append((str(execution.online_engineering_id), str(execution.offline_engineering_id)))
         closed += 1
     db.flush()
     refresh_running_tasks(db)
     db.commit()
-    seen: set[tuple[str, str]] = set()
-    for pair in pairs:
-        if pair in seen:
-            continue
-        seen.add(pair)
-        release_and_dispatch_ids(*pair)
     return closed, schedule_ids
-
-
-async def resolve_catalog_row(db: AsyncSession, data_id: int | None, name: str | None = None) -> TestClientData | None:
-    if data_id is not None:
-        data = await db.get(TestClientData, data_id)
-        if data is not None:
-            return data
-    if name and name.strip():
-        return await db.scalar(select(TestClientData).where(TestClientData.name == name.strip()).limit(1))
-    return None

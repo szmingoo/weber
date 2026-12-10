@@ -5,13 +5,11 @@ import ipaddress
 import re
 import secrets
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select
 
 from app.config import settings
 from app.database import SyncSessionLocal
-from app.models import PlatformAppSetting, ScheduledTask, TaskExecution, TestClientData, TestOfflineClientData, TestOnlineClientData, TestTask
-from app.services.client_reparse_guard import compare_gate
-from app.services.execution_phase import COMPARE_OPEN
+from app.models import PlatformAppSetting
 
 KEY = "client_comparison_environment"
 MISSING_DATA = "对比数据不存在，请新建任务并重新选择测试数据"
@@ -123,18 +121,9 @@ def environment_view(db=None):
 
 
 def _editable(db, version):
-    from app.workers.data_sync import catalog_sync_in_progress
-    from app.services.catalog_run import catalog_pending_count
-    if not compare_gate(db) or db.scalar(select(TaskExecution.id).where(COMPARE_OPEN).limit(1)):
-        raise ValueError("重解析或数据对比正在进行，请完成后再修改环境配置")
     state = _state(db)
     if version is not None and version != state["version"]:
         raise ValueError("环境配置已更新，请刷新页面后重试")
-    if catalog_sync_in_progress():
-        raise ValueError("文件目录正在同步，请稍后再修改环境配置")
-    for identifier in db.scalars(select(ScheduledTask.id).where(ScheduledTask.delete.is_(False), ScheduledTask.enabled.is_(True))):
-        if catalog_pending_count(identifier):
-            raise ValueError("定时数据对比仍有待执行文件，请完成后再修改环境配置")
     return state
 
 
@@ -143,10 +132,6 @@ def _persist(db, state, invalidate):
     state["environment"] = _pair_key(state["selected_ids"])
     if invalidate:
         state["revision"] += 1
-        db.execute(update(TestTask).where(TestTask.type == "data_upload", TestTask.sub_type.in_(["client", "3d", "cloud_upload"]))
-                   .values(test_client_data_id=None, online_engineering_id=None, offline_engineering_id=None, status=0))
-        for model in (TestClientData, TestOnlineClientData, TestOfflineClientData):
-            db.execute(delete(model))
     row = db.get(PlatformAppSetting, KEY)
     if row is None:
         db.add(PlatformAppSetting(key=KEY, value=state))
@@ -239,8 +224,8 @@ def sources(environment=None, db=None):
         domain, dtf = _service_domains(profile["source"])
         result.append({"side": side, "label": profile["name"], "environment_id": identifier, "environment": _pair_key(ids),
                        "hosts": parse_hosts(profile["hosts"]), "data_url": f"https://{domain}{CATALOG_SUFFIX}",
-                       "api_base": f"https://{domain}/designBackend/v3", "pid": str(getattr(settings, f"{config_side}_data_pid")),
-                       "token": getattr(settings, f"{config_side}_data_access_token"), "dtf_url": f"https://{dtf}/api/tasks",
+                       "api_base": f"https://{domain}/designBackend/v3", "pid": str(getattr(settings, f"{config_side}_data_pid", "")),
+                       "token": getattr(settings, f"{config_side}_data_access_token", ""), "dtf_url": f"https://{dtf}/api/tasks",
                        "oss_base": "https://oss.private.designorder.cn/designorder/" if private else "https://designorder.oss-cn-shanghai.aliyuncs.com/",
                        "environment_revision": state["revision"]})
     return result

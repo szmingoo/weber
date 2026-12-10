@@ -24,7 +24,7 @@ services:
       retries: 20
 
   postgres:
-    image: weber-postgres:16-alpine
+    image: postgres:16-alpine
     container_name: autotest-postgres
     restart: unless-stopped
     environment:
@@ -45,7 +45,7 @@ services:
       retries: 20
 
   redis:
-    image: weber-redis:7-alpine
+    image: redis:7-alpine
     container_name: autotest-redis
     restart: unless-stopped
     command: ["redis-server", "--requirepass", "redis"]
@@ -59,7 +59,7 @@ services:
       retries: 20
 
   rabbitmq:
-    image: weber-rabbitmq:3-management-alpine
+    image: rabbitmq:3-management-alpine
     container_name: autotest-rabbitmq
     restart: unless-stopped
     environment:

@@ -1,6 +1,6 @@
 from sqlalchemy import or_
 
-from app.compare.json_compare import compare_result_passed
+from app.services.execution_result import compare_result_passed
 from app.models import ExecutionPhase, TaskExecution
 
 _FINISHED_PHASES = (ExecutionPhase.DONE.value, ExecutionPhase.FAILED.value)

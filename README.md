@@ -1,6 +1,6 @@
 # Weber 智能测试平台
 
-一个覆盖「设计数据对比、接口与性能测试、安全测试、业务测试、代码审查与扫描」的一体化 Web 测试平台。平台把测试任务、执行记录、报告和基础配置集中到同一工作台，支持本地部署，也支持部署到 Kubernetes。
+一个覆盖「设计数据对比、接口与性能测试、安全测试、业务测试、代码审查与扫描」的一体化 Web 测试平台。平台把测试任务、执行记录、报告和基础配置集中到同一工作台，支持本地 Docker Compose 部署。
 
 ## 平台功能
 
@@ -20,7 +20,7 @@
 | 自动化测试 | `/business-tests/automation` | 录制浏览器操作、生成自动化脚本、回放用例，查看步骤级执行结果和截图 |
 | UI 对比测试 | `/design-comparison` | 准备对比任务、获取页面截图、执行像素/DOM/动态区域分析，查看证据和下载报告 |
 | 执行记录 | `/reports` | 统一查看任务执行历史和报告详情 |
-| 项目配置 | `/project-config` | 管理数据库连接、数据对比环境、GitLab 访问配置 |
+| 项目配置 | `/project-config` | 管理数据库连接、GitLab 访问配置 |
 | 基础设置 | `/settings` | 用户模块权限、文本/视觉模型配置、Figma 配置、通知配置 |
 
 ## 能力说明
@@ -32,10 +32,9 @@
 - 性能测试支持固定并发与阶梯加压，结合 SSE 实时查看指标。
 - 所有任务都有执行状态、历史记录和报告入口，便于追溯和复测。
 
-### 2. 设计数据与数据对比
+### 2. 数据对比
 
 - 数据对比模块为预留入口，功能暂未开放。
-- 数据对比环境可集中维护，供不同测试任务复用。
 
 ### 3. AI 能力
 
@@ -65,11 +64,11 @@
 - 后端：FastAPI、SQLAlchemy、Alembic、Celery
 - 数据与中间件：PostgreSQL、Redis、RabbitMQ
 - 测试执行：k6、OWASP ZAP、Playwright、Semgrep、Ruff、Harness、OCR 代码审查执行器
-- 部署：Docker Compose、Kubernetes、GitLab CI、Jenkins
+- 部署：Docker Compose
 
 ## 部署与运维
 
-完整的镜像、容器、服务、环境变量、Docker Compose、Kubernetes、GitLab CI 和 Jenkins 部署说明见：
+完整的镜像、容器、服务、环境变量和 Docker Compose 部署说明见：
 
 - [安装部署手册](DEPLOYMENT.md)
 

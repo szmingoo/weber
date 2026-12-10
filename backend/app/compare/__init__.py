@@ -1,3 +1,1 @@
-from app.compare.json_compare import compare_client_data_row, compare_engineering_files, compare_test_data
-
-__all__ = ["compare_client_data_row", "compare_engineering_files", "compare_test_data"]
+"""数据对比工具包（数模对比功能已下线，此包保留供历史路径兼容）。"""

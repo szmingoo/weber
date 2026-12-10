@@ -82,7 +82,6 @@ def create_app() -> FastAPI:
 
     from app.routers.apitest import router as apitest_router
     from app.routers.auth import router as auth_router
-    from app.routers.catalog_runs import router as catalog_runs_router
     from app.routers.dashboard import router as dashboard_router
     from app.routers.design_comparison import router as design_comparison_router
     from app.routers.executions import router as executions_router
@@ -102,14 +101,11 @@ def create_app() -> FastAPI:
     from app.routers.security_testing import router as security_testing_router
     from app.routers.benchmark_data import router as benchmark_data_router
     from app.routers.benchmark_comparisons import router as benchmark_comparisons_router
-    from app.routers.tasks import router as tasks_router
 
     application.include_router(dashboard_router)
     application.include_router(design_comparison_router)
-    application.include_router(tasks_router)
     application.include_router(schedules_router)
     application.include_router(executions_router)
-    application.include_router(catalog_runs_router)
     application.include_router(apitest_router)
     application.include_router(interfaces_router)
     application.include_router(integration_router)

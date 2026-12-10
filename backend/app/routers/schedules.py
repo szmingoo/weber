@@ -1,5 +1,4 @@
 from datetime import datetime
-import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,13 +10,11 @@ from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.models import ScheduleTarget, ScheduledTask, TaskExecution, TestTask
 from app.services.capability import CAPABILITY_NOT_OPEN, schedule_target_open
-from app.services.catalog_run import catalog_pending_count, clear_catalog_queue
 from app.services.execution_guard import (
     SCHEDULE_ABORT_ERROR,
     fail_close_execution,
 )
 from app.services.execution_phase import COMPARE_OPEN
-from app.services.pair_queue import release_aborted_pair
 from app.services.schedule_catalog import (
     SUPPORTED_CATALOG_TARGETS,
     ensure_client_upload_task,
@@ -48,8 +45,6 @@ def _shanghai_now() -> datetime:
 
 
 async def _round_started(db: AsyncSession, schedule_id: int) -> bool:
-    if await asyncio.to_thread(catalog_pending_count, schedule_id):
-        return True
     open_id = await db.scalar(
         select(TaskExecution.id).where(TaskExecution.schedule_id == schedule_id, COMPARE_OPEN).limit(1)
     )
@@ -58,7 +53,7 @@ async def _round_started(db: AsyncSession, schedule_id: int) -> bool:
 
 def _task_options():
     return (
-        selectinload(ScheduledTask.task).selectinload(TestTask.test_data),
+        selectinload(ScheduledTask.task),
     )
 
 
@@ -263,26 +258,7 @@ async def delete_schedule(schedule_id: int, db: AsyncSession = Depends(get_db)):
         .with_for_update()
     )
     aborted = list(open_result.scalars().all())
-    pairs: dict[tuple[str, str], int] = {}
     for execution in aborted:
         fail_close_execution(execution, SCHEDULE_ABORT_ERROR)
-        if execution.online_engineering_id and execution.offline_engineering_id:
-            pair = (str(execution.online_engineering_id), str(execution.offline_engineering_id))
-            # 同一对只保留一个代表：优先已派发（持锁）的执行
-            if execution.celery_task_id or pair not in pairs:
-                pairs[pair] = execution.id
     if aborted:
         await db.commit()
-
-    # 提交后再收尾：清空该排期的巡检余量队列；释放仍属于中止执行的 pair 锁并链式派发下一单
-    await asyncio.to_thread(_post_schedule_delete_cleanup, schedule_id, list(pairs.items()))
-
-
-def _post_schedule_delete_cleanup(schedule_id: int, pairs: list[tuple[tuple[str, str], int]]) -> None:
-    """排期删除后的收尾：清空巡检余量队列；安全释放 pair 锁并链式派发下一单。"""
-    clear_catalog_queue(schedule_id)
-    for (online_id, offline_id), execution_id in pairs:
-        try:
-            release_aborted_pair(online_id, offline_id, execution_id)
-        except Exception:
-            logger.exception("release aborted pair failed online=%s offline=%s", online_id, offline_id)

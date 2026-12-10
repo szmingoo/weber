@@ -30,3 +30,17 @@ backend/data/frame/cad/*
 !backend/data/frame/cad/.gitkeep
 backend/data/frame/catia/*
 !backend/data/frame/catia/.gitkeep
+
+# Local-only scripts: contain other projects' credentials, API keys or personal paths.
+# Do not push these to the public repository.
+scripts/restore-containers.sh
+scripts/weber-start.ps1
+scripts/fix-and-check.sh
+scripts/start-all.sh
+scripts/start-all.ps1
+scripts/gen-restore-containers.py
+scripts/stop-docker-desktop.ps1
+scripts/reuse-dockerdata.sh
+scripts/mount-dockerdata-vhdx.ps1
+scripts/complete-wsl-cutover.ps1
+scripts/bootstrap-wsl-docker.sh

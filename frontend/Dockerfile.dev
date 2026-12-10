@@ -1,7 +1,6 @@
 # 本地开发镜像：跑 vite dev server（支持热更新）
 # 线上镜像仍是 frontend/Dockerfile（npm run build + nginx 静态托管）
-# 走 Nexus（Docker Desktop 没配 HTTPS proxy，拉不了 docker.io）
-FROM hub.designorder.cn/autotest/node:20-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 

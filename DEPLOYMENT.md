@@ -1,6 +1,6 @@
-# Weber 智能测试平台：Docker / Kubernetes / Jenkins 安装部署手册
+# Weber 智能测试平台：Docker 安装部署手册
 
-本文覆盖仓库里实际用到的所有运行镜像、构建镜像、容器、中间件、Celery 队列、存储卷与 CI/CD 部署方式。命令默认在仓库根目录执行。Windows 本机使用 PowerShell 时，先准备 compose 变量：
+本文覆盖仓库里实际用到的所有运行镜像、构建镜像、容器、中间件、Celery 队列与存储卷。命令默认在仓库根目录执行。Windows 本机使用 PowerShell 时，先准备 compose 变量：
 
 ```powershell
 $composeFiles = @('-f', 'docker-compose.yml', '-f', 'docker-compose.local.yml')
@@ -12,7 +12,6 @@ Linux / macOS 或 Git Bash 使用：
 COMPOSE_FILES=(-f docker-compose.yml -f docker-compose.local.yml)
 ```
 
-> 重要现状：仓库当前**没有** `k8s/autotest.yaml`，但 `.gitlab-ci.yml` 和 `Jenkinsfile` 的 deploy 阶段都会执行 `kubectl apply -f k8s/autotest.yaml`。在补齐这份整站清单前，CI 的 k8s 部署会失败。本文在 Kubernetes 章节列出了这份清单必须包含的资源和命名，供补齐或对接现有清单时使用。
 
 ---
 
@@ -45,9 +44,6 @@ backend
 | 形态 | 入口 | 说明 |
 | --- | --- | --- |
 | 本地 / 单机 Docker Compose | `docker-compose.yml` + `docker-compose.local.yml` | 开发、联调、单机验收；前端跑 Vite dev server |
-| Kubernetes | 需要补齐 `k8s/autotest.yaml` | 生产/测试集群；CI 用 `kubectl set image` 更新工作负载 |
-| Jenkins CI/CD | Jenkins pipeline + Kubernetes agent | 构建、推送镜像并部署到 `testauto` 命名空间 |
-| GitLab CI/CD | `.gitlab-ci.yml` | 构建、推送镜像并部署到 `testauto` 命名空间 |
 
 ---
 
@@ -57,20 +53,20 @@ backend
 
 | 用途 | 本地镜像标签 | CI 仓库镜像 | Dockerfile | 说明 |
 | --- | --- | --- | --- | --- |
-| 后端 API 与所有 Celery Worker | `autotest-backend-dev:latest` | `hub.designorder.cn/autotest/backend:<tag>` | `backend/Dockerfile` | FastAPI + Celery；构建时必须已有 `backend/k6.tar.gz`；内置 Playwright Chromium 和 k6 二进制 |
+| 后端 API 与所有 Celery Worker | `autotest-backend-dev:latest` | — | `backend/Dockerfile` | FastAPI + Celery；构建时必须已有 `backend/k6.tar.gz`；内置 Playwright Chromium 和 k6 二进制 |
 | 前端开发服务 | `autotest-frontend-dev:latest` | 不使用 | `frontend/Dockerfile.dev` | Compose 本地开发用，Vite 监听 5173，支持热更新 |
-| 前端生产服务 | 不使用 | `hub.designorder.cn/autotest/frontend:<tag>` | `frontend/Dockerfile` | `npm run build` 后由 Nginx 提供静态页面，监听 80，代理 `/api` 到 `autotest-backend:8000` |
-| Harness 智能测试工作区 | `autotest-harness:latest` | `hub.designorder.cn/autotest/harness:<tag>` | `harness/Dockerfile` | DSH 服务；对外 3080，控制接口 3082，内部模型代理 3083 |
-| OCR 代码审查执行器 | `weber-code-review-dev:ocr-1.14.6` | `hub.designorder.cn/autotest/code-review:<tag>` | `code-review-runner/Dockerfile` | 短生命周期任务镜像，内含 open-code-review v1.14.6 |
-| 代码静态扫描执行器 | `weber-code-scan-dev:1` | `hub.designorder.cn/autotest/code-scan:<tag>` | `code-review-runner/Dockerfile.scan` | 短生命周期任务镜像，内含 Semgrep 1.158.0、Ruff 0.14.10 |
+| 前端生产服务 | 不使用 | — | `frontend/Dockerfile` | `npm run build` 后由 Nginx 提供静态页面，监听 80，代理 `/api` 到 `autotest-backend:8000` |
+| Harness 智能测试工作区 | `autotest-harness:latest` | — | `harness/Dockerfile` | DSH 服务；对外 3080，控制接口 3082，内部模型代理 3083 |
+| OCR 代码审查执行器 | `weber-code-review-dev:ocr-1.14.6` | — | `code-review-runner/Dockerfile` | 短生命周期任务镜像，内含 open-code-review v1.14.6 |
+| 代码静态扫描执行器 | `weber-code-scan-dev:1` | — | `code-review-runner/Dockerfile.scan` | 短生命周期任务镜像，内含 Semgrep 1.158.0、Ruff 0.14.10 |
 
 ### 2.2 中间件镜像
 
 | 服务 | 镜像 | 来源 | 说明 |
 | --- | --- | --- | --- |
-| PostgreSQL | `weber-postgres:16-alpine` | 本地标签（源自私有仓库） | 业务主库 |
-| Redis | `weber-redis:7-alpine` | 本地标签（源自私有仓库） | 缓存、锁、运行状态 |
-| RabbitMQ | `weber-rabbitmq:3-management-alpine` | 本地标签（源自私有仓库） | Celery broker，带管理页 |
+| PostgreSQL | `postgres:16-alpine` | 官方镜像 | 业务主库 |
+| Redis | `redis:7-alpine` | 官方镜像 | 缓存、锁、运行状态 |
+| RabbitMQ | `rabbitmq:3-management-alpine` | 官方镜像 | Celery broker，带管理页 |
 | OWASP ZAP | `ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db7...` | GHCR | Compose 中按 digest 固定，安全扫描服务 |
 
 ### 2.3 构建阶段与 CI 镜像
@@ -79,14 +75,11 @@ backend
 
 | 镜像 | 用途 |
 | --- | --- |
-| `hub.designorder.cn/autotest/python:3.12-slim` | 后端基础镜像 |
+| `python:3.12-slim` | 后端基础镜像 |
 | `python:3.12-slim-trixie` | OCR / 静态扫描执行器基础镜像 |
-| `hub.designorder.cn/autotest/node:20-alpine` | 前端构建基础镜像 |
-| `hub.designorder.cn/autotest/nginx:1.27-alpine` | 前端生产静态服务基础镜像 |
+| `node:20-alpine` | 前端构建基础镜像 |
+| `nginx:1.27-alpine` | 前端生产静态服务基础镜像 |
 | `node:24-bookworm-slim` | Harness 基础镜像 |
-| `hub.designorder.cn/autotest/docker:24.0.7-cli` | Jenkins agent 的 docker CLI 容器 |
-| `hub.designorder.cn/autotest/docker:24.0.7-dind` | Jenkins agent 的 Docker daemon 容器 |
-| `hub.designorder.cn/autotest/kubectl:1.28.8` | Jenkins agent 的 kubectl 容器 |
 
 ### 2.4 内置二进制
 
@@ -114,11 +107,6 @@ backend
 | `worker-scheduled` | `autotest-worker-scheduled` | `scheduled` | 定时任务队列 |
 | `worker-ai` | `autotest-worker-ai` | `business_ai` | 需求评审、功能测试、业务自动化 |
 | `worker-code-review` | `autotest-worker-code-review` | `code_review` | 代码审查与静态扫描；挂载 Docker socket |
-| `worker-prepare` | `autotest-worker-prepare` | `client_json_prepare` | 数据准备 |
-| `worker-reparse-parallel` | `autotest-worker-reparse-parallel` | `client_reparse` | 重新解析 |
-| `worker-small` | `autotest-worker-small` | `client_json_small` | 小规模对比任务 |
-| `worker-medium` | `autotest-worker-medium` | `client_json_medium` | 中规模对比任务 |
-| `worker-large` | `autotest-worker-large` | `client_json_large` | 大规模对比任务 |
 | `beat` | `autotest-beat` | — | Celery 定时调度 |
 
 ### 3.2 持久化卷与绑定挂载
@@ -146,28 +134,15 @@ backend
 - Docker Engine 或 Docker Desktop，且能运行 Linux 容器。
 - `docker compose version` 可用；建议 Compose v2。
 - 构建机需要访问：
-  - `hub.designorder.cn`
   - Docker Hub
   - GHCR
   - GitHub release（OCR 二进制、k6 发行包）
   - PyPI、npm registry
   - Chromium 下载源
   - Semgrep 规则源 `https://semgrep.dev/c/p/security-audit`
-- Kubernetes 部署还需要：
-  - 可用 `kubectl` 和 `KUBECONFIG`
-  - 集群能拉取 `hub.designorder.cn/autotest/*` 镜像
-  - 已存在 `testauto` 命名空间
-  - 已准备 PostgreSQL、Redis、RabbitMQ，或另行部署它们
 - 运行时需要访问：
-  - GitLab：代码审查仓库地址
+  - GitLab：代码审查仓库地址（在平台页面配置）
   - 模型服务：平台「模型配置」里填写的 base URL
-  - DesignOrder 线上/私有 API 与 OSS（数据对比、标准数据等功能）
-  - DTF 任务接口（相关业务功能）
-- 私有仓库需要登录：
-
-```powershell
-docker login hub.designorder.cn
-```
 
 ### 4.2 准备环境变量文件
 
@@ -345,313 +320,9 @@ docker compose @composeFiles restart backend
 
 ---
 
-## 6. Kubernetes 部署
+## 6. 环境变量速查
 
-### 6.1 当前缺失项
-
-仓库只提供 `k8s/code-review.yaml`（代码审查执行器 RBAC），没有整站清单 `k8s/autotest.yaml`。CI 脚本引用了以下 Deployment，并由 `kubectl set image` 更新：
-
-| Deployment 名称 | 容器名 | 镜像 |
-| --- | --- | --- |
-| `autotest-backend` | `backend` | backend |
-| `autotest-worker` | `worker` | backend |
-| `autotest-worker-scheduled` | `worker` | backend |
-| `autotest-worker-prepare` | `worker` | backend |
-| `autotest-worker-small` | `worker` | backend |
-| `autotest-worker-medium` | `worker` | backend |
-| `autotest-worker-large` | `worker` | backend |
-| `autotest-beat` | `beat` | backend |
-| `autotest-frontend` | `frontend` | frontend |
-| `autotest-harness` | `harness` | harness（仅 GitLab CI 更新） |
-
-Compose 中还有 `worker-ai`、`worker-code-review`、`worker-reparse-parallel`，但 CI 没有更新它们。如果 k8s 环境需要这些能力，应在 `k8s/autotest.yaml` 中补充对应 Deployment，并同步修改 CI 脚本。
-
-### 6.2 集群准备
-
-```bash
-kubectl create namespace testauto --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -f k8s/code-review.yaml
-```
-
-`k8s/code-review.yaml` 会创建：
-
-- Namespace `autotest-code-review`
-- ServiceAccount `autotest-code-review-worker`（在 `testauto`）
-- Role（在 `autotest-code-review`）允许：
-  - 创建/查询/删除 `jobs`
-  - 创建 `secrets`
-  - 列出 `pods`
-  - 读取 `pods/log`
-- RoleBinding：把 `testauto` 中的 ServiceAccount 绑定到上述 Role
-
-把所有运行实际消费 `code_review` 队列的 Worker Deployment 设置为使用该 ServiceAccount：
-
-```yaml
-spec:
-  template:
-    spec:
-      serviceAccountName: autotest-code-review-worker
-```
-
-代码审查 Worker 通过集群内 ServiceAccount token 调用 `https://kubernetes.default.svc`，不需要额外 kubeconfig。
-
-### 6.3 镜像拉取凭证
-
-如果私有仓库需要认证，在 `testauto` 和 `autotest-code-review` 都创建 imagePullSecret：
-
-```bash
-kubectl -n testauto create secret docker-registry nexus-docker \
-  --docker-server=hub.designorder.cn \
-  --docker-username='<用户名>' \
-  --docker-password='<密码>' \
-  --docker-email='<邮箱>'
-
-kubectl -n autotest-code-review create secret docker-registry nexus-docker \
-  --docker-server=hub.designorder.cn \
-  --docker-username='<用户名>' \
-  --docker-password='<密码>' \
-  --docker-email='<邮箱>'
-```
-
-在 ServiceAccount 中引用：
-
-```yaml
-imagePullSecrets:
-  - name: nexus-docker
-```
-
-代码审查生成的 Job 使用 `imagePullPolicy: Always`，任务命名空间必须能直接拉取 `CODE_REVIEW_IMAGE` 和 `CODE_SCAN_IMAGE`。
-
-### 6.4 配置与密钥
-
-生产镜像不依赖 `backend/.env` 文件，建议用 ConfigMap + Secret 注入环境变量。
-
-核心配置示例：
-
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: autotest-config
-  namespace: testauto
-data:
-  DATABASE_URL: "postgresql+asyncpg://<user>:<password>@<postgres-host>:5432/autotest"
-  SYNC_DATABASE_URL: "postgresql+psycopg2://<user>:<password>@<postgres-host>:5432/autotest"
-  REDIS_URL: "redis://:<password>@<redis-host>:6379/0"
-  CELERY_BROKER_URL: "amqp://<user>:<password>@<rabbitmq-host>:5672//"
-  BUSINESS_AI_QUEUE: "business_ai"
-  CODE_REVIEW_QUEUE: "code_review"
-  CODE_REVIEW_EXECUTOR: "kubernetes"
-  CODE_REVIEW_NAMESPACE: "autotest-code-review"
-  CODE_REVIEW_IMAGE: "hub.designorder.cn/autotest/code-review:latest"
-  CODE_SCAN_IMAGE: "hub.designorder.cn/autotest/code-scan:latest"
-  K6_USE_DOCKER: "false"
-  PUBLIC_BASE_URL: "https://<平台对外域名>"
-  HARNESS_LAUNCH_URL: "http://autotest-harness:3082/launch"
-  SECURITY_ZAP_URL: "http://autotest-zap:8080"
-  BROWSER_LOCALHOST_HOST: "host.docker.internal"
-  AUTH_COOKIE_SECURE: "true"
-  CORS_ORIGINS: "https://<平台对外域名>"
-```
-
-核心密钥示例：
-
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: autotest-secrets
-  namespace: testauto
-type: Opaque
-stringData:
-  AUTH_SECRET_KEY: "<长随机Secret>"
-  PROJECT_CONFIG_ENCRYPTION_KEY: "<另一个长随机Secret，可选>"
-  SECURITY_ZAP_API_KEY: "<ZAP API Key>"
-  ONLINE_DATA_ACCESS_TOKEN: "<可选>"
-  OFFLINE_DATA_ACCESS_TOKEN: "<可选>"
-```
-
-在 Deployment 中整体注入：
-
-```yaml
-envFrom:
-  - configMapRef:
-      name: autotest-config
-  - secretRef:
-      name: autotest-secrets
-```
-
-关键差异：
-
-- 本地 Compose 把 `CODE_REVIEW_EXECUTOR` 覆盖为 `docker`；k8s 应保持默认值 `kubernetes`。
-- 本地 Compose 把 `K6_USE_DOCKER` 设为 `false`；k8s 也建议保持 `false`，因为后端镜像已经内置 k6 二进制，且无需 Docker socket。
-- `harness_launch_url` 必须指向集群内可访问的 Harness 控制端口 3082，不是浏览器访问端口 3080。
-- 安全扫描、模型、GitLab 等具体凭据大多在平台页面保存到数据库，Worker 需能访问对应服务。
-
-### 6.5 存储与共享数据
-
-`k8s/autotest.yaml` 至少需要规划：
-
-| 数据 | 建议 |
-| --- | --- |
-| PostgreSQL | StatefulSet + PVC，或外部托管数据库 |
-| RabbitMQ | StatefulSet + PVC，或外部托管 broker |
-| Redis | 可独立 Deployment，持久化视需求 |
-| Harness home | PVC，挂载 `/data/home` |
-| Harness workspace | RWX PVC，挂载 `/data/workspace` |
-| 后端共享文件 | RWX PVC，挂载到 `/app/data`，供 API 与所有 Worker 共享 |
-
-如果 API 和 Worker 分布在不同节点且没有共享存储，上传文件、JSON 缓存和报告会出现“某个 Pod 看不到另一个 Pod 生成的文件”的问题。
-
-### 6.6 部署与升级
-
-补齐 `k8s/autotest.yaml` 后，手工部署：
-
-```bash
-kubectl apply -f k8s/autotest.yaml
-kubectl -n testauto rollout status deploy/autotest-backend --timeout=300s
-kubectl -n testauto rollout status deploy/autotest-frontend --timeout=300s
-kubectl -n testauto rollout status deploy/autotest-harness --timeout=300s
-```
-
-CI 部署等价于：
-
-```bash
-kubectl apply -f k8s/autotest.yaml
-kubectl -n testauto set image deploy/autotest-backend backend="$BACKEND_IMAGE:$TAG"
-kubectl -n testauto set image deploy/autotest-frontend frontend="$FRONTEND_IMAGE:$TAG"
-kubectl -n testauto set image deploy/autotest-harness harness="$HARNESS_IMAGE:$TAG"
-```
-
-然后逐个 `rollout restart` 和 `rollout status`。
-
-Ingress / Service 需要保证：
-
-- `/api` 转发到 `autotest-backend:8000`
-- `/dsh` 转发到 `autotest-harness:3080`
-- 静态页面由 `autotest-frontend:80` 提供
-- `PUBLIC_BASE_URL` 与 Ingress 对外域名一致
-
-### 6.7 k8s 代码审查任务流程
-
-1. API 保存 GitLab 令牌和模型配置。
-2. `worker-code-review` 从 `code_review` 队列取任务。
-3. Worker 使用 ServiceAccount token 在 `autotest-code-review` 命名空间创建 Job。
-4. Job 使用 `CODE_REVIEW_IMAGE` 或 `CODE_SCAN_IMAGE`，`imagePullPolicy: Always`。
-5. Worker 同时创建同名 Secret，包含 `gitlab-token` 和 `model-key`。
-6. Job 完成后 300 秒由 `ttlSecondsAfterFinished` 自动清理。
-7. Worker 轮询 Pod 日志，解析 `AUTOTEST_CODE_REVIEW ` 前缀的 JSON 事件并写入报告。
-
-常见问题：
-
-- `审查 Worker 未配置 Kubernetes 服务账号`：Worker Pod 没挂载 SA token。
-- `审查 Worker 无权操作 Kubernetes Job`：RBAC 未应用或 RoleBinding subject 命名空间不对。
-- `无法连接 Kubernetes 审查执行服务`：集群网络或 API Server 不可达。
-- `镜像拉取失败`：任务命名空间缺少 imagePullSecret 或镜像标签不存在。
-
----
-
-## 7. CI/CD 部署
-
-### 7.1 GitLab CI
-
-文件：`.gitlab-ci.yml`
-
-触发条件：
-
-- `master` 分支提交
-- Web 手动触发
-
-阶段：
-
-```text
-build → deploy
-```
-
-构建并推送的镜像：
-
-```text
-hub.designorder.cn/autotest/backend:<IMAGE_TAG>
-hub.designorder.cn/autotest/frontend:<IMAGE_TAG>
-hub.designorder.cn/autotest/harness:<IMAGE_TAG>
-hub.designorder.cn/autotest/code-review:<IMAGE_TAG>
-hub.designorder.cn/autotest/code-scan:<IMAGE_TAG>
-```
-
-需要 CI 变量 / Secret：
-
-| 名称 | 用途 |
-| --- | --- |
-| `NEXUS_USER` / `NEXUS_PASS` | 登录 `hub.designorder.cn` |
-| `KUBECONFIG` | 存在时执行 deploy 阶段 |
-
-部署行为：
-
-- `kubectl apply -f k8s/autotest.yaml`
-- 更新 backend、六类 worker、beat、frontend、harness 的镜像
-- `rollout restart` 并 `rollout status`
-- 命名空间固定为 `testauto`
-
-注意：backend 构建依赖 `backend/k6.tar.gz`；该文件必须在 CI checkout 中存在。
-
-### 7.2 Jenkins
-
-文件：`Jenkinsfile`
-
- agent 使用 Kubernetes Pod 模板 `jenkins-slave`，包含三个容器：
-
-| 容器 | 镜像 | 用途 |
-| --- | --- | --- |
-| `docker` | `hub.designorder.cn/autotest/docker:24.0.7-cli` | 执行 docker build / push |
-| `docker-daemon` | `hub.designorder.cn/autotest/docker:24.0.7-dind` | privileged DinD |
-| `kubectl` | `hub.designorder.cn/autotest/kubectl:1.28.8` | 执行 kubectl |
-
-参数：
-
-| 参数 | 默认值 | 用途 |
-| --- | --- | --- |
-| `IMAGE_TAG` | `latest` | 镜像标签 |
-| `DEPLOY` | `true` | 构建后是否部署 |
-
-Jenkins 凭据：
-
-| Credentials ID | 类型 | 用途 |
-| --- | --- | --- |
-| `nexus-docker` | username/password | 登录镜像仓库 |
-| `k8s-kubeconfig` | secret file | 部署到 k8s |
-
-构建并推送的镜像：
-
-```text
-hub.designorder.cn/autotest/backend:<IMAGE_TAG>
-hub.designorder.cn/autotest/frontend:<IMAGE_TAG>
-hub.designorder.cn/autotest/code-review:<IMAGE_TAG>
-hub.designorder.cn/autotest/code-scan:<IMAGE_TAG>
-```
-
-Jenkins 与 GitLab CI 的差异：
-
-| 项目 | GitLab CI | Jenkins |
-| --- | --- | --- |
-| Harness 镜像 | 构建、推送、部署时更新 | 当前 pipeline 不构建、不推送、不更新 |
-| 部署命名空间 | `testauto` | `testauto` |
-| 整站清单 | `k8s/autotest.yaml` | `k8s/autotest.yaml` |
-| 镜像标签 | 默认 `latest` | 参数 `IMAGE_TAG` |
-| Worker 更新范围 | backend、6 个 worker、beat | backend、6 个 worker、beat |
-
-如果 Jenkins 环境也需要更新 Harness，需自行补充：
-
-- 构建 `hub.designorder.cn/autotest/harness:<IMAGE_TAG>`
-- 推送该镜像
-- 增加 `kubectl -n testauto set image deploy/autotest-harness harness="$HARNESS_IMAGE:$GIT_TAG"`
-
-同样，backend 构建依赖 `backend/k6.tar.gz`。
-
----
-
-## 8. 环境变量速查
-
-### 8.1 必须配置
+### 6.1 必须配置
 
 | 变量 | 示例 | 说明 |
 | --- | --- | --- |
@@ -667,7 +338,7 @@ Jenkins 与 GitLab CI 的差异：
 | `CODE_REVIEW_IMAGE` | `.../code-review:latest` | 审查执行器镜像 |
 | `CODE_SCAN_IMAGE` | `.../code-scan:latest` | 扫描执行器镜像 |
 
-### 8.2 常用可选配置
+### 6.2 常用可选配置
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
@@ -693,7 +364,7 @@ Jenkins 与 GitLab CI 的差异：
 
 ---
 
-## 9. 故障排查
+## 7. 故障排查
 
 | 现象 | 常见原因 | 处理 |
 | --- | --- | --- |
@@ -702,11 +373,6 @@ Jenkins 与 GitLab CI 的差异：
 | 前端打开但接口 401 | 未登录或 `AUTH_SECRET_KEY` 变化 | 重新登录；保留原 Secret |
 | 前端报错但构建正常 | dev 容器依赖卷未更新 | 重启 `autotest-frontend` |
 | 后端改代码不生效 | uvicorn 未开启 reload | 重启 `backend` 和相关 Worker |
-| 代码审查报“未配置 Kubernetes 服务账号” | Worker 未使用指定 SA | 设置 `serviceAccountName: autotest-code-review-worker` |
-| 代码审查报“无权操作 Job” | RBAC 未应用 | 重新执行 `kubectl apply -f k8s/code-review.yaml` |
-| 审查 Job ImagePullBackOff | 任务命名空间无拉取凭证 | 在 `autotest-code-review` 创建 imagePullSecret |
-| CI deploy 阶段失败 | 缺少 `k8s/autotest.yaml` | 补齐整站清单 |
-| 多 Pod 场景文件找不到 | 没有共享存储 | 为 `/app/data` 配置 RWX PVC |
 | k6 压测报不可用 | `K6_USE_DOCKER=true` 但无 Docker / 镜像 | 设为 `false`，使用后端镜像内置 k6 |
 | 安全测试报 `ZAP 或浏览器执行失败`，ZAP 日志正常 | 后端镜像缺少 Playwright Chromium 或系统库（日志含 `Executable doesn't exist` / `error while loading shared libraries`） | 重建 `autotest-backend-dev:latest` 镜像（Dockerfile 已含 `playwright install --with-deps chromium`）；无法重建时在运行中的 Worker 执行 `python -m playwright install chromium` 与 `python -m playwright install-deps chromium`，再 `docker commit` 固化并重建 backend/worker |
 | 需求评审/用例生成报 AI 超时或 HTTP 400 | 视觉/文本模型生成结构化 JSON 较慢，或在生成过程中被卸载/重载；父需求文档图片过多导致上下文过长 | 确认 `lms ps` 中视觉模型（默认 `qwen3-vl-8b-instruct`）为 `IDLE`，调大 `REQUIREMENT_REVIEW_TIMEOUT_SECONDS` / `FUNCTIONAL_TESTING_TIMEOUT_SECONDS`；不要在任务运行中卸载模型，图片超过 12 张时先拆分文档 |
@@ -715,7 +381,7 @@ Jenkins 与 GitLab CI 的差异：
 
 ---
 
-## 10. 参考文件索引
+## 8. 参考文件索引
 
 | 文件 | 用途 |
 | --- | --- |
@@ -728,10 +394,6 @@ Jenkins 与 GitLab CI 的差异：
 | `harness/Dockerfile` | Harness 镜像 |
 | `code-review-runner/Dockerfile` | OCR 代码审查执行器 |
 | `code-review-runner/Dockerfile.scan` | 静态扫描执行器 |
-| `k8s/code-review.yaml` | 代码审查执行器 RBAC |
-| `k8s/autotest.yaml` | 整站 k8s 清单，**当前仓库缺失** |
-| `.gitlab-ci.yml` | GitLab 构建与部署 |
-| `Jenkinsfile` | Jenkins 构建与部署 |
 | `backend/.env.example` | 后端环境变量示例 |
 | `backend/app/config.py` | 全部配置项与默认值 |
-| `backend/app/services/code_review_jobs.py` | k8s Job/Secret 生成与轮询逻辑 |
+| `backend/app/services/code_review_jobs.py` | 代码审查执行器 Job/Secret 生成与轮询逻辑 |

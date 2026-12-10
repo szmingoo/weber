@@ -87,30 +87,9 @@ services:
       - ./backend:/app:ro
       - /var/run/docker.sock:/var/run/docker.sock
 
-  worker-prepare:
-    <<: *worker
-    container_name: autotest-worker-prepare
-    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_prepare --concurrency=1 -n prepare@docker
 
-  worker-reparse-parallel:
-    <<: *worker
-    container_name: autotest-worker-reparse-parallel
-    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_reparse --concurrency=4 -n reparse-parallel@docker
 
-  worker-small:
-    <<: *worker
-    container_name: autotest-worker-small
-    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_small --concurrency=4 -n small@docker
 
-  worker-medium:
-    <<: *worker
-    container_name: autotest-worker-medium
-    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_medium --concurrency=2 -n medium@docker
-
-  worker-large:
-    <<: *worker
-    container_name: autotest-worker-large
-    command: celery -A app.workers.celery_app worker --loglevel=info --pool=threads --without-mingle --without-gossip -Q client_json_large --concurrency=1 -n large@docker
 
   beat:
     <<: *worker

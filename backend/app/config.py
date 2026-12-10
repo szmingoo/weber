@@ -57,8 +57,8 @@ class Settings(BaseSettings):
     code_scan_image: str = ""
     code_review_executor: Literal["kubernetes", "docker"] = "kubernetes"
     code_review_queue: str = ""
-    code_review_gitlab_default_url: str = "https://git.designorder.cn"
-    code_review_gitlab_default_projects: str = "yili.chen/web_auto_platform"
+    code_review_gitlab_default_url: str = ""
+    code_review_gitlab_default_projects: str = ""
     code_review_namespace: str = "autotest-code-review"
     code_review_timeout_seconds: int = Field(default=600, ge=60, le=7200)
     json_lane_small_bytes: int = 10 * 1024 * 1024

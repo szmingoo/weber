@@ -184,7 +184,7 @@ async def get_execution_report(execution_id: int, db: AsyncSession = Depends(get
     result = await db.execute(
         select(TaskExecution)
         .where(TaskExecution.id == execution_id)
-        .options(selectinload(TaskExecution.task).selectinload(TestTask.test_data))
+        .options(selectinload(TaskExecution.task))
     )
     execution = result.scalar_one_or_none()
     if execution is None or execution.task is None:

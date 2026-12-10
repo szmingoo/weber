@@ -5,11 +5,10 @@ import shutil
 import time
 from pathlib import Path
 
-from app.compare.json_compare import compare_result_passed
+from app.services.execution_result import compare_result_passed
 from app.config import settings
 from app.database import SyncSessionLocal
-from app.models import TaskExecution, TestClientData, TestTask
-from app.services.schedule_guard import is_model_upload
+from app.models import TaskExecution
 
 logger = logging.getLogger(__name__)
 
@@ -94,89 +93,3 @@ def purge_stale_execution_json() -> dict[str, int]:
             cleanup_execution_json(execution_id)
             removed += 1
     return {"removed": removed}
-
-
-def bind_task_catalog(task: TestTask, data: TestClientData) -> None:
-    task.test_client_data_id = data.id
-    task.data_name = data.name
-    task.online_engineering_id = data.online_engineering_id
-    task.offline_engineering_id = data.offline_engineering_id
-
-
-def refresh_execution_engineering_ids(db, execution: TaskExecution) -> tuple[str, str] | None:
-    name = (execution.data_name or "").strip()
-    if not name:
-        return None
-    row = db.query(TestClientData).filter(TestClientData.name == name).first()
-    if row is None or not row.online_engineering_id or not row.offline_engineering_id:
-        return None
-    execution.data_name = row.name
-    execution.online_engineering_id = row.online_engineering_id
-    execution.offline_engineering_id = row.offline_engineering_id
-    if execution.task is not None:
-        bind_task_catalog(execution.task, row)
-    return str(row.online_engineering_id), str(row.offline_engineering_id)
-
-
-def clear_task_catalog(task: TestTask) -> None:
-    task.test_client_data_id = None
-    task.data_name = None
-    task.online_engineering_id = None
-    task.offline_engineering_id = None
-
-
-def lock_live_tasks(db) -> list[TestTask]:
-    return (
-        db.query(TestTask)
-        .filter(TestTask.delete.is_(False))
-        .order_by(TestTask.id.asc())
-        .with_for_update()
-        .all()
-    )
-
-
-def snapshot_tasks_from_catalog(db) -> int:
-    catalog_by_id = {row.id: row for row in db.query(TestClientData).all()}
-    filled = 0
-    tasks = lock_live_tasks(db)
-    for task in tasks:
-        if not is_model_upload(task):
-            continue
-        if task.online_engineering_id and task.offline_engineering_id:
-            continue
-        row = catalog_by_id.get(task.test_client_data_id) if task.test_client_data_id else None
-        if row is None:
-            continue
-        bind_task_catalog(task, row)
-        filled += 1
-    return filled
-
-
-def rematch_task_catalog(db) -> dict[str, int]:
-    rows = db.query(TestClientData).all()
-    catalog = {(row.online_engineering_id, row.offline_engineering_id): row for row in rows}
-    by_name = {row.name: row for row in rows if row.name}
-    rebound = 0
-    cleared = 0
-    tasks = lock_live_tasks(db)
-    for task in tasks:
-        if not is_model_upload(task):
-            if task.test_client_data_id is not None or task.data_name or task.online_engineering_id or task.offline_engineering_id:
-                clear_task_catalog(task)
-                cleared += 1
-            continue
-        key = (task.online_engineering_id, task.offline_engineering_id)
-        row = catalog.get(key) if key[0] and key[1] else None
-        if row is None and task.data_name:
-            row = by_name.get(task.data_name)
-        if row is None:
-            if task.test_client_data_id is not None or task.data_name or key[0] or key[1]:
-                clear_task_catalog(task)
-                cleared += 1
-            continue
-        task.test_client_data_id = row.id
-        task.data_name = row.name
-        task.online_engineering_id = row.online_engineering_id
-        task.offline_engineering_id = row.offline_engineering_id
-        rebound += 1
-    return {"rebound": rebound, "cleared": cleared}
