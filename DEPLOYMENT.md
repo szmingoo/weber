@@ -355,7 +355,13 @@ docker compose @composeFiles restart backend
 | `BROWSER_LOCALHOST_HOST` | `host.docker.internal` | 容器内访问宿主机 localhost 时使用 |
 | `DSH_TRUSTED_HOSTS` | 空 | Harness 信任域名 |
 | `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` | 空 | Harness 模型密钥 |
-| `ONLINE_DATA_ACCESS_TOKEN` / `OFFLINE_DATA_ACCESS_TOKEN` | 空 | DesignOrder 数据接口令牌 |
+| `ONLINE_DATA_ACCESS_TOKEN` / `OFFLINE_DATA_ACCESS_TOKEN` | 空 | 数据接口令牌，按需配置 |
+| `ONLINE_DATA_URL` / `OFFLINE_DATA_URL` | 空 | 数据接口地址，按需配置 |
+| `ONLINE_DATA_PID` / `OFFLINE_DATA_PID` | 空 | 数据接口 PID，按需配置 |
+| `ONLINE_CLIENT_TASK_URL` / `OFFLINE_CLIENT_TASK_URL` | 空 | 客户端任务地址，按需配置 |
+| `ONLINE_OSS_BASE` / `OFFLINE_OSS_BASE` | 空 | OSS 地址，按需配置 |
+| `COMPARISON_PUBLIC_DOMAIN` / `COMPARISON_PRIVATE_DOMAIN` | 空 | 对比环境域名后缀，页面上配置 |
+| `COMPARISON_CATALOG_PATH` | 空 | 对比环境目录接口路径，按需配置 |
 | `SECURITY_SCAN_TIMEOUT_SECONDS` | `7200` | 安全扫描超时 |
 | `REQUIREMENT_REVIEW_TIMEOUT_SECONDS` | `900` | 需求评审等待 AI 响应的超时（秒），视觉模型生成完整 JSON 报告时建议保留默认值 |
 | `FUNCTIONAL_TESTING_TIMEOUT_SECONDS` | `900` | 用例生成/用例评审单次 AI 请求超时（秒） |

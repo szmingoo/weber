@@ -14,13 +14,14 @@ from app.models import PlatformAppSetting
 KEY = "client_comparison_environment"
 MISSING_DATA = "对比数据不存在，请新建任务并重新选择测试数据"
 PREPARE_REQUIRED = "当前环境的 JSON 尚未准备完成，请先执行一键重解析"
+# 默认环境不再内置任何公司的域名/IP，host 由用户在页面上配置。
 PROFILES = {
-    "pre89": {"label": "预发环境89", "hosts": {"api.designorder.cn": "47.103.98.89", "dtf.designorder.cn": "47.103.98.89"}},
-    "pre223": {"label": "预发环境223", "hosts": {"api.designorder.cn": "47.102.138.223", "dtf.designorder.cn": "10.20.10.66"}},
+    "pre89": {"label": "预发环境89", "hosts": {}},
+    "pre223": {"label": "预发环境223", "hosts": {}},
     "production": {"label": "线上", "hosts": {}},
 }
-TEST_HOSTS = {host: "10.20.60.100" for host in ("api.private.designorder.cn", "dtf.private.designorder.cn", "oss.private.designorder.cn")}
-CATALOG_SUFFIX = "/designBackend/v3/doMistServer/esResource/findByConditionPlus"
+TEST_HOSTS = {}
+CATALOG_SUFFIX = ""
 
 
 def hosts_text(hosts):
@@ -93,7 +94,10 @@ def selected_labels(db=None):
 
 
 def _service_domains(source):
-    suffix = "private.designorder.cn" if source == "private" else "designorder.cn"
+    suffix = settings.comparison_private_domain if source == "private" else settings.comparison_public_domain
+    suffix = (suffix or "").strip().lower().rstrip(".")
+    if not suffix:
+        return "", ""
     return f"api.{suffix}", f"dtf.{suffix}"
 
 
@@ -222,12 +226,16 @@ def sources(environment=None, db=None):
         private = profile["source"] == "private"
         config_side = "offline" if private else "online"
         domain, dtf = _service_domains(profile["source"])
+        suffix = (settings.comparison_catalog_path or "").strip()
+        data_url = f"https://{domain}{suffix}" if domain else ""
+        api_base = f"https://{domain}/designBackend/v3" if domain else ""
+        dtf_url = f"https://{dtf}/api/tasks" if dtf else ""
+        oss_base = settings.offline_oss_base if private else settings.online_oss_base
         result.append({"side": side, "label": profile["name"], "environment_id": identifier, "environment": _pair_key(ids),
-                       "hosts": parse_hosts(profile["hosts"]), "data_url": f"https://{domain}{CATALOG_SUFFIX}",
-                       "api_base": f"https://{domain}/designBackend/v3", "pid": str(getattr(settings, f"{config_side}_data_pid", "")),
-                       "token": getattr(settings, f"{config_side}_data_access_token", ""), "dtf_url": f"https://{dtf}/api/tasks",
-                       "oss_base": "https://oss.private.designorder.cn/designorder/" if private else "https://designorder.oss-cn-shanghai.aliyuncs.com/",
-                       "environment_revision": state["revision"]})
+                       "hosts": parse_hosts(profile["hosts"]), "data_url": data_url,
+                       "api_base": api_base, "pid": str(getattr(settings, f"{config_side}_data_pid", "")),
+                       "token": getattr(settings, f"{config_side}_data_access_token", ""), "dtf_url": dtf_url,
+                       "oss_base": oss_base, "environment_revision": state["revision"]})
     return result
 
 

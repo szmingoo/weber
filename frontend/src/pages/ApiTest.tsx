@@ -87,8 +87,8 @@ const truncateFileName = (filename: string, maxLength = 15) => {
   return characters.length > maxLength ? `${characters.slice(0, maxLength).join("")}....` : filename;
 };
 
-/** designorder 自有接口导入时使用的标准测试令牌 */
-const DESIGNORDER_TOKEN = "BD580877-32E0-1FF1-CE5E-B1EE94202857";
+/** 自有接口导入时可替换的通用令牌；在前端 .env 里配置 VITE_API_TEST_TOKEN，留空则不替换 */
+const API_TEST_TOKEN = (import.meta.env.VITE_API_TEST_TOKEN ?? "").trim();
 
 /** 导入 cURL 时丢弃的浏览器/传输噪音头（不区分大小写） */
 const NOISE_HEADERS = new Set([
@@ -329,18 +329,18 @@ export function parseCurl(input: string, options?: { useCommonToken?: boolean })
     url = rawUrl;
   }
 
-  // Content-Type 需在清 header 之前取（designorder 接口也可能是 form/xml）
+  // Content-Type 需在清 header 之前取（自有接口也可能是 form/xml）
   const ct = (headers.find((h) => h.key.toLowerCase() === "content-type")?.value ?? "").toLowerCase();
 
-  // 导入 designorder 自有接口时，可切换为统一的通用 token；关闭时保留 cURL 中导入的 header。
-  if (options?.useCommonToken !== false && /designorder/i.test(url)) {
+  // 配置了 VITE_API_TEST_TOKEN 时，导入 cURL 可统一替换 x-access-token；关闭时保留 cURL 中导入的 header。
+  if (options?.useCommonToken !== false && API_TEST_TOKEN) {
     const preservedHeaders = headers.filter((header) => {
       const key = header.key.toLowerCase();
       return key === "accept" || key === "content-type";
     });
     headers.length = 0;
     headers.push(...preservedHeaders);
-    headers.push({ key: "x-access-token", value: DESIGNORDER_TOKEN, enabled: true });
+    headers.push({ key: "x-access-token", value: API_TEST_TOKEN, enabled: true });
   }
 
   if (!method) method = hasData ? "POST" : "GET";

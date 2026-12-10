@@ -1,5 +1,6 @@
 # Local credentials and environment
 backend/.env
+frontend/.env
 .env
 secrets.local.ps1
 

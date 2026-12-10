@@ -21,15 +21,16 @@ class Settings(BaseSettings):
     app_role: str = Field(default="all", validation_alias="APP_ROLE")
     redis_url: str = "redis://:redis@127.0.0.1:6379/0"
     celery_broker_url: str = "amqp://guest:guest@127.0.0.1:5672//"
-    online_data_url: str = "https://api.designorder.cn/designBackend/v3/doMistServer/esResource/findByConditionPlus"
-    offline_data_url: str = "https://api.private.designorder.cn/designBackend/v3/doMistServer/esResource/findByConditionPlus"
-    private_api_connect_ip: str = "10.20.60.100"
+    # 数据接口地址/令牌/PID/任务地址均可由环境变量或页面配置；默认留空，不再内置任何公司信息。
+    online_data_url: str = ""
+    offline_data_url: str = ""
+    private_api_connect_ip: str = ""
     online_data_access_token: str = ""
     offline_data_access_token: str = ""
-    online_data_pid: str = "2097523600149839872"
-    offline_data_pid: str = "2097595578572677120"
-    online_client_task_url: str = Field(default="https://dtf.designorder.cn/api/tasks", validation_alias=AliasChoices("ONLINE_CLIENT_TASK_URL", "ONLINE_3D_TASK_URL"))
-    offline_client_task_url: str = Field(default="https://dtf.private.designorder.cn/api/tasks", validation_alias=AliasChoices("OFFLINE_CLIENT_TASK_URL", "OFFLINE_3D_TASK_URL"))
+    online_data_pid: str = ""
+    offline_data_pid: str = ""
+    online_client_task_url: str = Field(default="", validation_alias=AliasChoices("ONLINE_CLIENT_TASK_URL", "ONLINE_3D_TASK_URL"))
+    offline_client_task_url: str = Field(default="", validation_alias=AliasChoices("OFFLINE_CLIENT_TASK_URL", "OFFLINE_3D_TASK_URL"))
     client_task_page_size: int = Field(default=100000, validation_alias=AliasChoices("CLIENT_TASK_PAGE_SIZE", "THREE_D_TASK_PAGE_SIZE"))
     client_parse_wait_seconds: int = Field(default=1800, ge=5)
     client_parse_poll_seconds: int = Field(default=5, ge=1)
@@ -42,8 +43,12 @@ class Settings(BaseSettings):
     frame_parse_wait_seconds: int = Field(default=1800, ge=5)
     frame_parse_poll_seconds: int = Field(default=3, ge=1)
     frame_delete_wait_seconds: int = Field(default=300, ge=1)
-    online_oss_base: str = "https://designorder.oss-cn-shanghai.aliyuncs.com/"
-    offline_oss_base: str = "https://oss.private.designorder.cn/designorder/"
+    online_oss_base: str = ""
+    offline_oss_base: str = ""
+    # 对比环境的域名后缀/目录接口路径，留空后由页面配置或环境变量提供。
+    comparison_public_domain: str = ""
+    comparison_private_domain: str = ""
+    comparison_catalog_path: str = ""
     data_sync_page_size: int = 100000
     catalog_sync_debounce_seconds: int = 15
     catalog_sync_lock_seconds: int = 600

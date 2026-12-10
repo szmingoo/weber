@@ -87,10 +87,10 @@ export default function DataComparisonEnvironmentsPage() {
       <Form form={form} layout="vertical" disabled={saving}>
         <Form.Item name="name" label="环境名称" rules={[{ required: true, whitespace: true, message: "请输入环境名称" }]}><Input maxLength={64} placeholder="例如：预发环境89" /></Form.Item>
         <Form.Item name="source" label="服务域名" rules={[{ required: true }]} extra="目录和访问令牌沿用基础设置中对应的配置。">
-          <Select options={[{ value: "private", label: "私有域名（api.private / dtf.private / oss.private）" }, { value: "public", label: "正式域名（api.designorder.cn / dtf.designorder.cn）" }]} />
+          <Select options={[{ value: "private", label: "私有域名（api.private / dtf.private / oss.private）" }, { value: "public", label: "正式域名（api / dtf）" }]} />
         </Form.Item>
         <Form.Item name="hosts" label="Hosts" extra="每行填写 IP 和域名，留空使用默认 DNS。支持 # 注释及同一行多个域名。">
-          <Input.TextArea rows={12} maxLength={16384} spellCheck={false} placeholder={"47.103.98.89 api.designorder.cn\n47.103.98.89 dtf.designorder.cn"} className="comparison-hosts-input" />
+          <Input.TextArea rows={12} maxLength={16384} spellCheck={false} placeholder={"IP 域名，例如：10.0.0.1 api.example.com"} className="comparison-hosts-input" />
         </Form.Item>
       </Form>
     </Drawer>

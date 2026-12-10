@@ -556,7 +556,7 @@ def generate_cases(interface: dict, body_schema: dict | None,
         elif key == "sec_auth":
             auth_keys = [k for k in base_headers if k.lower() in AUTH_HEADERS]
             if auth_keys:
-                # 对每个鉴权头生成至少 2 条：移除 / 篡改为无效值（designorder 的 x-access-token 是重点）
+                # 对每个鉴权头生成至少 2 条：移除 / 篡改为无效值（x-access-token 是重点）
                 for ak in auth_keys:
                     stripped = {k: v for k, v in base_headers.items() if k.lower() != ak.lower()}
                     add(f"鉴权控制-移除{ak}", body=_valid_body() or None,

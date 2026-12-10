@@ -36,7 +36,8 @@ def connect_host(hostname: str) -> str:
     if hosts is not None:
         return hosts.get(hostname, hostname)
     pinned = (settings.private_api_connect_ip or "").strip()
-    if pinned and hostname.endswith(".private.designorder.cn"):
+    suffix = (settings.comparison_private_domain or "").strip().lower().rstrip(".")
+    if pinned and suffix and hostname.endswith(f".{suffix}"):
         return pinned
     return hostname
 
@@ -46,8 +47,9 @@ class _HTTPSConnection(http.client.HTTPSConnection):
         super().__init__(connect_host, port=port, timeout=timeout, context=context)
         self._server_hostname = server_hostname
         # 钉内网 IP 连接时（connect_host != 域名）省略 SNI：内网网关按 SNI 分流的
-        # 虚拟主机对 *.private.designorder.cn 返回空 200/404，实际服务在默认 server 上
-        self._pinned = connect_host != server_hostname and server_hostname.endswith(".private.designorder.cn")
+        # 虚拟主机对私有域名返回空 200/404，实际服务在默认 server 上
+        suffix = (settings.comparison_private_domain or "").strip().lower().rstrip(".")
+        self._pinned = bool(suffix) and connect_host != server_hostname and server_hostname.endswith(f".{suffix}")
 
     def connect(self) -> None:
         sock = socket.create_connection((self.host, self.port), self.timeout)
