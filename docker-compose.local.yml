@@ -78,6 +78,15 @@ services:
     container_name: autotest-worker-ai
     command: celery -A app.workers.celery_app worker --include app.functional_testing.runner,app.requirement_review.runner,app.workers.business_automation --loglevel=info --pool=threads --without-mingle --without-gossip -Q business_ai --concurrency=4 -n ai@docker
 
+  worker-weak-network:
+    <<: *worker
+    environment:
+      <<: *app-env
+      WEAK_NETWORK_INTERFACE: eth0
+    cap_add:
+      - NET_ADMIN
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=solo -Q weak_network --concurrency=1 -n weak-network@docker
+
   worker-code-review:
     <<: *worker
     container_name: autotest-worker-code-review

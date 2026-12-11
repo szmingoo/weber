@@ -20,6 +20,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt -i "$PIP_INDEX_URL" \
     && python -m playwright install --with-deps chromium
 
+RUN apt-get update && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/*
+
 COPY . .
 
 EXPOSE 8000

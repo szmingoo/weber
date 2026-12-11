@@ -533,6 +533,8 @@ class BusinessAutomationRun(Base):
     """One headless replay of a recorded Playwright script."""
 
     __tablename__ = "business_automation_runs"
+
+    network_profile: Mapped[str | None] = mapped_column(String(32), nullable=True)
     __table_args__ = (
         Index("ix_business_automation_runs_owner_key", "owner_key"),
         Index("ix_business_automation_runs_created_at", "created_at"),

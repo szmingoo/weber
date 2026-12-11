@@ -24,6 +24,7 @@ MODULES = [
         {"key": "/business-tests/generation", "label": "用例生成"},
         {"key": "/business-tests/review", "label": "用例评审"},
         {"key": "/business-tests/automation", "label": "自动化测试"},
+        {"key": "/business-tests/weak-network", "label": "弱网测试"},
         {"key": "/design-comparison", "label": "UI对比测试"},
     ]},
     {"key": "/project-config", "label": "项目配置", "children": [

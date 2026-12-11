@@ -20,6 +20,7 @@ import DataComparisonEnvironmentsPage from "../pages/DataComparisonEnvironments"
 import IntegrationTestPage from "../pages/IntegrationTest";
 import RequirementReviewPage from "../pages/RequirementReview";
 import BusinessTestingPage from "../pages/BusinessTesting";
+import WeakNetworkPage from "../pages/WeakNetwork";
 import BusinessAutomationPage from "../pages/BusinessAutomation";
 import DesignComparisonPage from "../pages/DesignComparison";
 import FigmaSettingsPage from "../pages/FigmaSettings";
@@ -149,11 +150,12 @@ export const appRoutes: AppRoute[] = [
     path: "/business-tests",
     title: "业务测试",
     icon: <FileTextOutlined />,
-    element: <ModuleLanding paths={["/business-tests/requirements", "/business-tests/generation", "/business-tests/review", "/business-tests/automation", "/design-comparison"]} />,
+    element: <ModuleLanding paths={["/business-tests/requirements", "/business-tests/generation", "/business-tests/review", "/business-tests/automation", "/business-tests/weak-network", "/design-comparison"]} />,
     children: [
       { path: "/business-tests/requirements", title: "需求评审", icon: <AuditOutlined />, element: <RequirementReviewPage /> },
       { path: "/business-tests/generation", title: "用例生成", icon: <FileTextOutlined />, element: <BusinessTestingPage key="generate" kind="generate" /> },
       { path: "/business-tests/review", title: "用例评审", icon: <AuditOutlined />, element: <BusinessTestingPage key="review" kind="review" /> },
+      { path: "/business-tests/weak-network", title: "弱网测试", icon: <DesktopOutlined />, element: <WeakNetworkPage /> },
       { path: "/business-tests/automation", title: "自动化测试", icon: <DesktopOutlined />, element: <BusinessAutomationPage /> },
       { path: "/design-comparison", title: "UI对比测试", icon: <DiffOutlined />, element: <DesignComparisonPage /> },
     ],

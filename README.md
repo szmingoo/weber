@@ -82,3 +82,13 @@
 ```
 
 首次交付使用前请立即修改默认密码。
+
+## 弱网测试
+
+在「业务测试 → 弱网测试」选择已录制的自动化用例和网络环境。运行完成后可以查看步骤结果并下载 HTML 报告。启用鉴权时，通过模块权限为角色开放「弱网测试」。
+
+本地使用 `docker-compose.yml` 和 `docker-compose.local.yml` 构建应用镜像并启动服务。后端启动时自动执行数据库迁移，Compose 会启动专用的 `worker-weak-network` 服务。
+
+Kubernetes 使用 [弱网 worker 部署清单](deploy/weak-network-worker.yaml)。将镜像改为已发布的 Weber 后端镜像，将 Secret 改为与后端共用的数据库、Redis 和 Celery broker 配置，并先在后端执行 `alembic upgrade head`。该 Pod 应只运行弱网 worker，保持 `hostNetwork: false`，网络接口默认是 `eth0`。节点内核需支持 `netem`、ingress qdisc、`matchall` 和流量 policing。集群安全策略需允许该容器使用 `NET_ADMIN`。若 CNI 已占用目标接口的根队列或 ingress 队列，测试会失败并展示原因，应为专用 worker 配置可调控的接口。
+
+上行使用 `tc netem` 模拟带宽、延迟和随机丢包，下行使用 ingress policing 丢弃超过设定速率的流量。配置只作用于弱网 worker 的网络接口，worker 串行执行并在用例结束后移除规则。用例需要通过该接口访问目标服务，容器内回环流量不经过弱网规则。

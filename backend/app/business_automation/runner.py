@@ -1,6 +1,7 @@
 """Replay a recorded step script in headless Chromium and publish each step."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 import os
 import socket
 from urllib.parse import urlsplit
@@ -8,6 +9,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
+from app.business_automation.weak_network import shape_network
 from app.business_automation.steps import SHOT_DIR
 from app.business_automation.scroll import scroll_page
 from app.config import settings
@@ -18,8 +20,11 @@ from app.services.schedule_timing import shanghai_now
 
 def execute_run(run_id: int, cookies: list | None = None) -> None:
     with SyncSessionLocal() as db:
-        row = db.get(BusinessAutomationRun, run_id)
+        row = db.get(BusinessAutomationRun, run_id, with_for_update=True)
         if row is None or row.status not in {"queued", "running"}:
+            return
+        profile = row.network_profile
+        if profile and row.status != "queued":
             return
         steps = [dict(item) for item in row.steps]
         now = shanghai_now()
@@ -32,7 +37,7 @@ def execute_run(run_id: int, cookies: list | None = None) -> None:
     failed = False
     error = ""
     try:
-        with sync_playwright() as playwright:
+        with (shape_network(profile) if profile else nullcontext()), sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, args=_browser_args())
             context = browser.new_context(viewport={"width": 1440, "height": 900})
             _apply_cookies(context, cookies or [])

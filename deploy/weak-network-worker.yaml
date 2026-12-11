@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weber-weak-network-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: weber-weak-network-worker
+  template:
+    metadata:
+      labels:
+        app: weber-weak-network-worker
+    spec:
+      hostNetwork: false
+      automountServiceAccountToken: false
+      containers:
+        - name: worker
+          image: weber-backend:local
+          command: ["celery"]
+          args: ["-A", "app.workers.celery_app", "worker", "--pool=solo", "--concurrency=1", "--loglevel=info", "-Q", "weak_network"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_ADMIN"]
+          envFrom:
+            - secretRef:
+                name: weber-backend-env
+          env:
+            - name: WEAK_NETWORK_INTERFACE
+              value: eth0
+          volumeMounts:
+            - name: app-data
+              mountPath: /app/data
+      volumes:
+        - name: app-data
+          emptyDir: {}

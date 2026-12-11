@@ -4,10 +4,11 @@ from __future__ import annotations
 import logging
 import re
 from datetime import timedelta
+from html import escape
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
@@ -16,12 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import current_user
 from app.business_automation.live import abort_live, begin_live, live_shot, live_state, push_command, stop_live
 from app.business_automation.steps import SHOT_DIR, StepError, parse_script
+from app.business_automation.weak_network import PROFILES
 from app.config import settings
 from app.database import get_db
 from app.models import BusinessAutomationCase, BusinessAutomationRun, PlatformRoleModuleVisibility, PlatformUser
 from app.services.platform_modules import has_module
 from app.services.schedule_timing import shanghai_now
-from app.workers.business_automation import business_automation_job, business_automation_live
+from app.workers.business_automation import business_automation_job, business_automation_live, weak_network_job
 from app.workers.celery_app import publish_task
 
 router = APIRouter(prefix="/api/business-automation", tags=["business-automation"])
@@ -65,6 +67,14 @@ class LiveInput(BaseModel):
 
 
 async def require_automation(request: Request, db: AsyncSession = Depends(get_db)) -> str:
+    return await _require_module(request, db, "/business-tests/automation")
+
+
+async def require_weak_network(request: Request, db: AsyncSession = Depends(get_db)) -> str:
+    return await _require_module(request, db, "/business-tests/weak-network")
+
+
+async def _require_module(request: Request, db: AsyncSession, module: str) -> str:
     if not settings.auth_enabled:
         return "local"
     session = current_user(request)
@@ -75,8 +85,8 @@ async def require_automation(request: Request, db: AsyncSession = Depends(get_db
         raise HTTPException(401, "未登录或登录已过期")
     if account.role != "admin":
         visibility = await db.get(PlatformRoleModuleVisibility, account.role)
-        if visibility is None or not has_module(visibility.modules, "/business-tests/automation"):
-            raise HTTPException(403, "没有业务自动化测试模块的访问权限")
+        if visibility is None or not has_module(visibility.modules, module):
+            raise HTTPException(403, "没有该业务测试模块的访问权限")
     return f"user:{account.id}"
 
 
@@ -95,6 +105,7 @@ def _run_view(row: BusinessAutomationRun) -> dict:
         "case_id": row.case_id,
         "title": row.title,
         "script": row.script,
+        "network_profile": row.network_profile,
         "status": row.status,
         "steps": [_public_step(step) for step in row.steps or []],
         "screenshot_version": row.screenshot_version,
@@ -175,7 +186,7 @@ async def _case(db: AsyncSession, owner: str, case_id: int, *, lock: bool = Fals
 async def _latest(db: AsyncSession, case_id: int) -> BusinessAutomationRun | None:
     return await db.scalar(
         select(BusinessAutomationRun)
-        .where(BusinessAutomationRun.case_id == case_id)
+        .where(BusinessAutomationRun.case_id == case_id, BusinessAutomationRun.network_profile.is_(None))
         .order_by(BusinessAutomationRun.id.desc())
         .limit(1)
     )
@@ -347,6 +358,10 @@ async def delete_case(case_id: int, owner: str = Depends(require_automation), db
     if any(item.status in {"queued", "running"} for item in runs):
         raise HTTPException(409, "回放结束后才能删除")
     ids = [item.id for item in runs]
+    for run in runs:
+        if run.network_profile:
+            run.case_id = None
+    await db.flush()
     await db.delete(row)
     try:
         await db.commit()
@@ -449,14 +464,18 @@ async def live_stop(case_id: int, owner: str = Depends(require_automation), db: 
 
 @router.post("/tasks/{case_id}/replay", status_code=202)
 async def replay_case(case_id: int, request: Request, owner: str = Depends(require_automation), db: AsyncSession = Depends(get_db)):
+    return await _queue_replay(case_id, request, owner, db)
+
+
+async def _queue_replay(case_id, request, owner, db, profile=None):
     await _expire(db, owner)
     if await _has_active_replay(db, owner):
         raise HTTPException(409, "已有回放正在执行，完成后可以再回放")
     case = await _case(db, owner, case_id, lock=True)
     if case.record_status == "recording":
         raise HTTPException(409, "录制结束后才能回放")
-    if not case.script.strip():
-        raise HTTPException(409, "请先录制脚本")
+    if not case.script.strip() or (profile and case.is_draft):
+        raise HTTPException(409, "请先保存录制脚本")
     try:
         recorded = case.actions if case.actions else parse_script(case.script)
     except StepError as exc:
@@ -478,6 +497,7 @@ async def replay_case(case_id: int, request: Request, owner: str = Depends(requi
         case_id=case.id,
         owner_key=owner,
         title=case.title,
+        network_profile=profile,
         steps_text=case.steps_text,
         script=case.script,
         status="queued",
@@ -494,7 +514,20 @@ async def replay_case(case_id: int, request: Request, owner: str = Depends(requi
         raise HTTPException(409, "已有回放正在执行，完成后可以再回放") from None
     await db.refresh(row)
     cookies = [{"name": name, "value": value} for name, value in request.cookies.items() if value]
-    publish_task(business_automation_job, [row.id, cookies], queue=settings.business_ai_queue)
+    try:
+        if profile:
+            publish_task(weak_network_job, [row.id, cookies], queue="weak_network")
+        else:
+            publish_task(business_automation_job, [row.id, cookies], queue=settings.business_ai_queue)
+    except Exception:
+        logger.exception("Failed to publish automation run %s", row.id)
+        await db.execute(
+            update(BusinessAutomationRun)
+            .where(BusinessAutomationRun.id == row.id, BusinessAutomationRun.status == "queued")
+            .values(status="failed", error="任务队列暂不可用", finished_at=shanghai_now())
+        )
+        await db.commit()
+        raise HTTPException(503, "任务队列暂不可用") from None
     return _run_view(row)
 
 
@@ -506,7 +539,10 @@ async def list_runs(case_id: int, owner: str = Depends(require_automation), db: 
     rows = (
         await db.scalars(
             select(BusinessAutomationRun)
-            .where(BusinessAutomationRun.case_id == case_id, BusinessAutomationRun.owner_key == owner)
+            .where(
+                BusinessAutomationRun.case_id == case_id, BusinessAutomationRun.owner_key == owner,
+                BusinessAutomationRun.network_profile.is_(None),
+            )
             .order_by(BusinessAutomationRun.id.desc())
             .limit(20)
         )
@@ -514,12 +550,106 @@ async def list_runs(case_id: int, owner: str = Depends(require_automation), db: 
     return {"items": [_run_view(row) for row in rows]}
 
 
+class WeakReplayInput(BaseModel):
+    case_id: int = Field(gt=0)
+    profile: str
+
+
+@router.get("/weak-network/options")
+async def weak_network_options(
+    title: str = Query(default="", max_length=80),
+    page: int = Query(default=1, ge=1),
+    owner: str = Depends(require_weak_network),
+    db: AsyncSession = Depends(get_db),
+):
+    filters = (
+        BusinessAutomationCase.owner_key == owner,
+        BusinessAutomationCase.is_draft.is_(False),
+        BusinessAutomationCase.record_status != "recording",
+        func.btrim(BusinessAutomationCase.script, " \t\r\n") != "",
+        BusinessAutomationCase.title.ilike(f"%{title.strip()}%"),
+    )
+    cases = await db.execute(
+        select(BusinessAutomationCase.id, BusinessAutomationCase.title).where(*filters)
+        .order_by(BusinessAutomationCase.id.desc()).offset((page - 1) * 20).limit(21)
+    )
+    rows = cases.all()
+    return {
+        "cases": [{"id": row.id, "title": row.title} for row in rows[:20]],
+        "has_more": len(rows) > 20,
+        "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
+    }
+
+
+@router.post("/weak-network/runs", status_code=202)
+async def start_weak_network(
+    payload: WeakReplayInput, request: Request,
+    owner: str = Depends(require_weak_network), db: AsyncSession = Depends(get_db),
+):
+    if payload.profile not in PROFILES:
+        raise HTTPException(422, "未知弱网环境")
+    return await _queue_replay(payload.case_id, request, owner, db, payload.profile)
+
+
+@router.get("/weak-network/runs")
+async def weak_network_runs(
+    page: int = Query(default=1, ge=1),
+    owner: str = Depends(require_weak_network), db: AsyncSession = Depends(get_db),
+):
+    await _expire(db, owner)
+    await db.commit()
+    filters = (BusinessAutomationRun.owner_key == owner, BusinessAutomationRun.network_profile.is_not(None))
+    total = await db.scalar(select(func.count()).select_from(BusinessAutomationRun).where(*filters))
+    rows = await db.scalars(
+        select(BusinessAutomationRun).where(*filters)
+        .order_by(BusinessAutomationRun.id.desc()).offset((page - 1) * 20).limit(20)
+    )
+    return {"items": [_run_view(row) for row in rows], "total": total}
+
+
+@router.get("/weak-network/runs/{run_id}/report")
+async def weak_network_report(
+    run_id: int, owner: str = Depends(require_weak_network), db: AsyncSession = Depends(get_db),
+):
+    row = await db.scalar(select(BusinessAutomationRun).where(
+        BusinessAutomationRun.id == run_id, BusinessAutomationRun.owner_key == owner,
+        BusinessAutomationRun.network_profile.is_not(None),
+    ))
+    if row is None:
+        raise HTTPException(404, "弱网运行记录不存在")
+    if row.status not in {"completed", "failed"}:
+        raise HTTPException(409, "测试结束后可以下载报告")
+    profile = PROFILES[row.network_profile]
+    rows = "".join(
+        "<tr>" + "".join(f"<td>{escape(str(step[key]))}</td>" for key in ("index", "name", "status", "detail")) + "</tr>"
+        for step in map(_public_step, row.steps or [])
+    )
+    result = "通过" if row.status == "completed" else "失败"
+    duration = f"{(row.finished_at - row.started_at).total_seconds():.1f} 秒" if row.started_at and row.finished_at else "—"
+    return HTMLResponse(
+        f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>弱网测试报告</title>
+        <h1>弱网测试报告 #{row.id}</h1><p>用例：{escape(row.title)}</p>
+        <p>环境：{escape(profile['label'])}，额外延迟 {profile['delay_ms']} ms，
+        上行 {profile['upload_kbit']} kbit/s，下行 {profile['download_kbit']} kbit/s，
+        上行随机丢包 {profile['loss_pct']}%</p>
+        <p>结果：{result}。耗时：{duration}。</p>
+        <p>开始：{row.started_at or "—"}。结束：{row.finished_at or "—"}。</p>
+        <p>{escape(row.error or "")}</p>
+        <table border="1"><thead><tr><th>序号</th><th>步骤</th><th>状态</th><th>详情</th></tr></thead>
+        <tbody>{rows}</tbody></table></html>""",
+        headers={"Content-Disposition": f'attachment; filename="weak-network-{row.id}.html"', "Cache-Control": "no-store"},
+    )
+
+
 @router.get("/runs/{run_id}")
 async def get_run(run_id: int, owner: str = Depends(require_automation), db: AsyncSession = Depends(get_db)):
     await _expire(db, owner)
     await db.commit()
     row = await db.scalar(
-        select(BusinessAutomationRun).where(BusinessAutomationRun.id == run_id, BusinessAutomationRun.owner_key == owner)
+        select(BusinessAutomationRun).where(
+            BusinessAutomationRun.id == run_id, BusinessAutomationRun.owner_key == owner,
+            BusinessAutomationRun.network_profile.is_(None),
+        )
     )
     if row is None:
         raise HTTPException(404, "运行记录不存在")
@@ -529,7 +659,10 @@ async def get_run(run_id: int, owner: str = Depends(require_automation), db: Asy
 @router.get("/runs/{run_id}/screenshot")
 async def screenshot(run_id: int, owner: str = Depends(require_automation), db: AsyncSession = Depends(get_db)):
     row = await db.scalar(
-        select(BusinessAutomationRun).where(BusinessAutomationRun.id == run_id, BusinessAutomationRun.owner_key == owner)
+        select(BusinessAutomationRun).where(
+            BusinessAutomationRun.id == run_id, BusinessAutomationRun.owner_key == owner,
+            BusinessAutomationRun.network_profile.is_(None),
+        )
     )
     if row is None:
         raise HTTPException(404, "运行记录不存在")

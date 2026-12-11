@@ -19,6 +19,7 @@ export interface AutomationRun {
   status: AutomationStatus;
   steps: AutomationStep[];
   screenshot_version: number;
+  network_profile: string | null;
   error: string | null;
   created_at: string;
   started_at: string | null;
@@ -133,6 +134,34 @@ export function automationCaseRuns(id: number) {
 
 export function automationRun(id: number) {
   return json<AutomationRun>(`/runs/${id}`);
+}
+
+export interface WeakNetworkProfile {
+  id: string;
+  label: string;
+  delay_ms: number;
+  upload_kbit: number;
+  download_kbit: number;
+  loss_pct: number;
+}
+
+export function weakNetworkOptions(title: string, page: number, signal?: AbortSignal) {
+  const query = new URLSearchParams({ title, page: String(page) });
+  return json<{ cases: Pick<AutomationCase, "id" | "title">[]; profiles: WeakNetworkProfile[]; has_more: boolean }>(
+    `/weak-network/options?${query}`, { signal },
+  );
+}
+
+export function weakNetworkRuns(page: number, signal?: AbortSignal) {
+  return json<{ items: AutomationRun[]; total: number }>(`/weak-network/runs?page=${page}`, { signal });
+}
+
+export function startWeakNetwork(caseId: number, profile: string) {
+  return json<AutomationRun>("/weak-network/runs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ case_id: caseId, profile }),
+  });
 }
 
 export function automationScreenshot(id: number, version: number) {
