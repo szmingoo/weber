@@ -65,7 +65,7 @@ export default function AutomationComparisonInput({ value, onChange, onCreated, 
   };
   return <form className="dc-create-form" onSubmit={event => void submit(event)}>
     {error ? <Alert type="error" showIcon message={error} /> : null}
-    {capabilities && !capabilities.automation_allowed ? <Alert type="warning" message="需要业务自动化测试模块权限才能选择任务" /> : null}
+    {capabilities && !capabilities.automation_allowed ? <Alert type="warning" message="需要UI自动化测试模块权限才能选择任务" /> : null}
     <label htmlFor="dc-figma-url">Figma 画板链接 <span className="dc-required">*</span></label>
     <Input id="dc-figma-url" aria-label="Figma 画板链接" placeholder="在 Figma 选中画板，复制所选内容的链接" value={target.figma_url} maxLength={2048} disabled={submitting}
       status={touched && urlError ? "error" : undefined} onBlur={() => setTouched(true)} onChange={e => onChange({ ...value, targets: [{ ...target, figma_url: e.target.value, bindings: {} }] })} />
@@ -73,7 +73,7 @@ export default function AutomationComparisonInput({ value, onChange, onCreated, 
     <label htmlFor="dc-automation-task">自动化任务 <span className="dc-required">*</span></label>
     <Select id="dc-automation-task" style={{ width: "100%" }} aria-label="选择自动化测试任务" showSearch filterOption={false} searchValue={keyword} onSearch={setKeyword} loading={loading} value={value.task_id ?? undefined}
       onDropdownVisibleChange={open => { if (open) { setKeyword(""); setTaskVersion(version => version + 1); } }}
-      placeholder="选择业务测试中的自动化任务" disabled={submitting || !capabilities?.automation_allowed}
+      placeholder="选择UI自动化测试任务" disabled={submitting || !capabilities?.automation_allowed}
       options={[...tasks, ...(task && !tasks.some(t => t.id === task.id) ? [task] : [])].map(t => ({ value: t.id,
         label: t.ready === false ? <span title={t.unavailable_reason}>{t.title} · {t.record_status === "recording" ? "录制中" : "待录制"}</span> : t.title,
         disabled: t.ready === false }))}

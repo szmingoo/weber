@@ -10,6 +10,8 @@ x-app-env: &app-env
   HARNESS_LAUNCH_URL: http://harness:3082/launch
   SECURITY_ZAP_URL: http://zap:8080
   SECURITY_ZAP_API_KEY: ${SECURITY_ZAP_API_KEY:-}
+  TESTAR_RUNNER_URL: http://testar:8090
+  TESTAR_RUNNER_TOKEN: ${TESTAR_RUNNER_TOKEN:-}
 
 x-code-review-env: &code-review-env
   <<: *app-env
@@ -86,6 +88,31 @@ services:
     cap_add:
       - NET_ADMIN
     command: celery -A app.workers.celery_app worker --loglevel=info --pool=solo -Q weak_network --concurrency=1 -n weak-network@docker
+
+  worker-exploratory:
+    <<: *worker
+    command: celery -A app.workers.celery_app worker --loglevel=info --pool=solo -Q exploratory_testing --concurrency=1 -n exploratory@docker
+    depends_on:
+      backend:
+        condition: service_healthy
+      testar:
+        condition: service_healthy
+
+  testar:
+    build: ./testar-runner
+    image: weber-testar:local
+    init: true
+    shm_size: 1gb
+    environment:
+      TESTAR_RUNNER_TOKEN: ${TESTAR_RUNNER_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
 
   worker-code-review:
     <<: *worker

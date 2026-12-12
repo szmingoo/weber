@@ -23,6 +23,7 @@ tmp/
 .workbuddy/
 backend/data/automation/
 backend/data/business-automation/
+backend/data/exploratory-tests/
 backend/data/design-comparisons/
 backend/data/benchmark-data/
 

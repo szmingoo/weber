@@ -582,8 +582,14 @@ async def lifecycle_checks():
             assert (await client.get("/api/requirement-reviews", headers=headers[2])).status_code == 403
             tree = (await client.get("/api/settings/module-visibility")).json()["available_modules"]
             assert [child["label"] for child in next(node for node in tree if node["key"] == "/business-tests")["children"]] == [
-                "需求评审", "用例生成", "用例评审", "自动化测试", "弱网测试", "UI对比测试",
+                "需求评审", "用例生成", "用例评审",
             ]
+            assert [node["label"] for node in tree if node["key"] in {
+                "/business-tests/weak-network", "/business-tests/automation", "/design-comparison",
+            }] == ["弱网测试", "UI对比测试", "UI自动化测试"]
+            module_keys = [node["key"] for node in tree]
+            assert module_keys[module_keys.index("/project-config") - 1] == "/business-tests/automation"
+            assert normalize_modules(["/business-tests/automation"]) == ["/business-tests/automation"]
             assert (await client.put("/api/settings/module-visibility/user", json={"modules": ["/unknown"]})).status_code == 422
             assert (await client.put("/api/settings/module-visibility/user", json={"modules": ["/dashboard", "/dashboard"]})).status_code == 422
             assert (await client.put("/api/settings/module-visibility/user", headers=headers[2], json={"modules": []})).status_code == 403

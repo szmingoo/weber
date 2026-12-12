@@ -22,6 +22,7 @@ import IntegrationTestPage from "../pages/IntegrationTest";
 import RequirementReviewPage from "../pages/RequirementReview";
 import BusinessTestingPage from "../pages/BusinessTesting";
 import WeakNetworkPage from "../pages/WeakNetwork";
+import ExploratoryTestingPage from "../pages/ExploratoryTesting";
 import BusinessAutomationPage from "../pages/BusinessAutomation";
 import DesignComparisonPage from "../pages/DesignComparison";
 import FigmaSettingsPage from "../pages/FigmaSettings";
@@ -73,12 +74,6 @@ export const appRoutes: AppRoute[] = [
     element: <ScheduleListPage />,
   },
   { path: "/schedules/apitest_report", title: "接口自动化报告", element: <ScheduleReportPage />, hideInMenu: true, menuKey: "/schedules" },
-  {
-    path: "/sql-generator",
-    title: "SQL 生成器",
-    icon: <DatabaseOutlined />,
-    element: <SqlGeneratorPage />,
-  },
   {
     path: "/reports",
     title: "执行记录",
@@ -157,16 +152,28 @@ export const appRoutes: AppRoute[] = [
     path: "/business-tests",
     title: "业务测试",
     icon: <FileTextOutlined />,
-    element: <ModuleLanding paths={["/business-tests/requirements", "/business-tests/generation", "/business-tests/review", "/business-tests/automation", "/business-tests/weak-network", "/design-comparison"]} />,
+    element: <ModuleLanding paths={["/business-tests/requirements", "/business-tests/generation", "/business-tests/review"]} />,
     children: [
       { path: "/business-tests/requirements", title: "需求评审", icon: <AuditOutlined />, element: <RequirementReviewPage /> },
       { path: "/business-tests/generation", title: "用例生成", icon: <FileTextOutlined />, element: <BusinessTestingPage key="generate" kind="generate" /> },
       { path: "/business-tests/review", title: "用例评审", icon: <AuditOutlined />, element: <BusinessTestingPage key="review" kind="review" /> },
-      { path: "/business-tests/weak-network", title: "弱网测试", icon: <DesktopOutlined />, element: <WeakNetworkPage /> },
-      { path: "/business-tests/automation", title: "自动化测试", icon: <DesktopOutlined />, element: <BusinessAutomationPage /> },
-      { path: "/design-comparison", title: "UI对比测试", icon: <DiffOutlined />, element: <DesignComparisonPage /> },
     ],
   },
+  { path: "/business-tests/weak-network", title: "弱网测试", icon: <ApiOutlined />, element: <WeakNetworkPage /> },
+  { path: "/design-comparison", title: "UI对比测试", icon: <DiffOutlined />, element: <DesignComparisonPage /> },
+  {
+    path: "/exploratory-tests",
+    title: "探索性测试",
+    icon: <ExperimentOutlined />,
+    element: <ExploratoryTestingPage />,
+  },
+  {
+    path: "/sql-generator",
+    title: "SQL 生成器",
+    icon: <DatabaseOutlined />,
+    element: <SqlGeneratorPage />,
+  },
+  { path: "/business-tests/automation", title: "UI自动化测试", icon: <DesktopOutlined />, element: <BusinessAutomationPage /> },
   {
     path: "/project-config",
     title: "项目配置",

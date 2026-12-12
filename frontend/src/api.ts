@@ -183,6 +183,31 @@ export const generateSql = (input: SqlGenerationInput, signal?: AbortSignal) =>
     method: "POST", body: JSON.stringify(input), signal,
   });
 
+export interface ExplorationInput {
+  url: string;
+  max_actions: number;
+  max_seconds: number;
+}
+
+export interface ExplorationRun extends ExplorationInput {
+  id: number;
+  status: "queued" | "running" | "completed" | "failed";
+  error: string | null;
+  report_ready: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+const EXPLORATORY_URL = "/api/exploratory-tests";
+export const fetchExplorationCapabilities = (signal?: AbortSignal) =>
+  request<{ ready: boolean }>(`${EXPLORATORY_URL}/capabilities`, { signal, cache: "no-store" });
+export const fetchExplorationRuns = (page: number, signal?: AbortSignal) =>
+  request<{ items: ExplorationRun[]; total: number }>(`${EXPLORATORY_URL}/runs?page=${page}`, { signal, cache: "no-store" });
+export const startExploration = (values: ExplorationInput & { username?: string; password?: string; login_url?: string }) =>
+  request<ExplorationRun>(`${EXPLORATORY_URL}/runs`, { method: "POST", body: JSON.stringify(values) });
+export const explorationReportUrl = (id: number) => `${EXPLORATORY_URL}/runs/${id}/report`;
+
 export function fetchHarnessSession() {
   if (!harnessSessionRequest) {
     harnessSessionRequest = request<{ url: string }>("/api/harness/session", { cache: "no-store" })

@@ -41,6 +41,7 @@ celery_app.conf.update(
         "app.workers.design_comparison",
         "app.workers.functional_testing",
         "app.workers.business_automation",
+        "app.workers.exploratory_testing",
         "app.workers.security_testing",
         "app.workers.schedules",
     ),
@@ -51,6 +52,7 @@ celery_app.conf.update(
         "functional_test_job": {"queue": BUSINESS_AI_QUEUE},
         "business_automation_job": {"queue": BUSINESS_AI_QUEUE},
         "business_automation_live": {"queue": BUSINESS_AI_QUEUE},
+        "exploratory_test_job": {"queue": "exploratory_testing"},
         "security_testing_job": {"queue": BUSINESS_AI_QUEUE},
         "review_requirements_job": {"queue": BUSINESS_AI_QUEUE},
         "review_gitlab_job": {"queue": CODE_REVIEW_QUEUE},
@@ -76,10 +78,11 @@ def _drop_broker_connections(task) -> None:
     task.app.amqp._producer_pool = None
 
 
-def publish_task(task, args, queue: str = "celery") -> None:
+def publish_task(task, args, queue: str = "celery", *, argsrepr: str | None = None) -> None:
     """Publish once, and again on a fresh connection if the idle broker socket was reset."""
     def send():
-        task.apply_async(args=list(args), queue=queue, retry=False)
+        options = {"argsrepr": argsrepr} if argsrepr is not None else {}
+        task.apply_async(args=list(args), queue=queue, retry=False, **options)
 
     try:
         send()

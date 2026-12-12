@@ -563,6 +563,27 @@ class BusinessAutomationRun(Base):
     heartbeat_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class ExploratoryTestRun(Base):
+    __tablename__ = "exploratory_test_runs"
+    __table_args__ = (
+        Index("ix_exploratory_test_runs_owner_id", "owner_key", "id"),
+        Index("uq_exploratory_test_runs_active", "owner_key", unique=True,
+              postgresql_where=text("status IN ('queued', 'running')")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_key: Mapped[str] = mapped_column(String(64))
+    url: Mapped[str] = mapped_column(Text)
+    max_actions: Mapped[int] = mapped_column(Integer)
+    max_seconds: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    error: Mapped[str | None] = mapped_column(Text)
+    report_ready: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class SecurityTestRun(Base):
     __tablename__ = "security_test_runs"
     __table_args__ = (

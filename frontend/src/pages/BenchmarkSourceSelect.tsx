@@ -44,7 +44,7 @@ export default function BenchmarkSourceSelect({ source, value, onChange, seed, d
   const options = [...items, ...(current && !items.some(item => item.id === current.id) ? [current] : [])];
   return <div>
     <Select aria-label={source === "data" ? "选择基准数据" : "选择自动化任务"} style={{ width: "100%" }} value={value} disabled={disabled} showSearch searchValue={keyword} onSearch={setKeyword} filterOption={false}
-      placeholder={source === "data" ? "从基准数据列表选择" : "从业务测试的自动化任务列表选择"} loading={loading} options={options.map(item => ({ value: item.id, label: label(item) }))}
+      placeholder={source === "data" ? "从基准数据列表选择" : "从UI自动化测试任务列表选择"} loading={loading} options={options.map(item => ({ value: item.id, label: label(item) }))}
       onChange={id => { setSelected(options.find(item => item.id === id)); onChange?.(id); }}
       onDropdownVisibleChange={open => { if (open) { setKeyword(""); setVersion(v => v + 1); } }}
       onPopupScroll={event => { const element = event.target as HTMLElement; if (element.scrollTop + element.clientHeight >= element.scrollHeight - 24) more(); }}

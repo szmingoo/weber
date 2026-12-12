@@ -8,6 +8,7 @@ asyncpg==0.30.0
 psycopg2-binary==2.9.10
 PyMySQL==1.1.2
 paramiko==3.5.1
+cryptography==51.0.1
 sqlparse==0.5.3
 greenlet==3.1.1
 pydantic-settings==2.8.1

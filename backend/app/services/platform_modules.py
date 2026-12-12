@@ -3,7 +3,6 @@ MODULES = [
     {"key": "/dashboard", "label": "运行总览"},
     {"key": "/tasks", "label": "数据对比"},
     {"key": "/schedules", "label": "定时任务"},
-    {"key": "/sql-generator", "label": "SQL 生成器"},
     {"key": "/apitest", "label": "接口测试", "children": [
         {"key": "/apitest/interfaces", "label": "单接口测试"},
         {"key": "/integration-tests", "label": "自动化测试"},
@@ -24,10 +23,12 @@ MODULES = [
         {"key": "/business-tests/requirements", "label": "需求评审"},
         {"key": "/business-tests/generation", "label": "用例生成"},
         {"key": "/business-tests/review", "label": "用例评审"},
-        {"key": "/business-tests/automation", "label": "自动化测试"},
-        {"key": "/business-tests/weak-network", "label": "弱网测试"},
-        {"key": "/design-comparison", "label": "UI对比测试"},
     ]},
+    {"key": "/business-tests/weak-network", "label": "弱网测试"},
+    {"key": "/design-comparison", "label": "UI对比测试"},
+    {"key": "/exploratory-tests", "label": "探索性测试"},
+    {"key": "/sql-generator", "label": "SQL 生成器"},
+    {"key": "/business-tests/automation", "label": "UI自动化测试"},
     {"key": "/project-config", "label": "项目配置", "children": [
         {"key": "/project-config/database-connections", "label": "数据库连接"},
         {"key": "/project-config/comparison-environments", "label": "数据对比环境"},

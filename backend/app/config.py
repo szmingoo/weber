@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     security_zap_script_dir: str = "/opt/autotest-zap"
     security_localhost_host: str = "host.docker.internal"
     browser_localhost_host: str = "host.docker.internal"
+    testar_runner_url: str = ""
+    testar_runner_token: str = ""
     security_scan_timeout_seconds: int = Field(default=7200, ge=60, le=21600)
 
     @property

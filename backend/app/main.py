@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
     from app.routers.dashboard import router as dashboard_router
     from app.routers.design_comparison import router as design_comparison_router
     from app.routers.executions import router as executions_router
+    from app.routers.exploratory_testing import router as exploratory_testing_router
     from app.routers.harness import router as harness_router
     from app.routers.interfaces import router as interfaces_router
     from app.routers.integration import router as integration_router
@@ -107,6 +108,7 @@ def create_app() -> FastAPI:
     application.include_router(design_comparison_router)
     application.include_router(schedules_router)
     application.include_router(executions_router)
+    application.include_router(exploratory_testing_router)
     application.include_router(apitest_router)
     application.include_router(interfaces_router)
     application.include_router(integration_router)
