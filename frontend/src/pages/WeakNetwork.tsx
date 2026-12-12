@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
-import { Alert, Button, Card, Descriptions, Input, Select, Space, Table, Tag, Typography } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button, Card, Descriptions, Select, Space, Spin, Table, Tag, Typography, theme } from "antd";
 import { startWeakNetwork, weakNetworkOptions, weakNetworkRuns, type AutomationRun } from "../businessAutomationApi";
 
 const statusNames = { queued: "排队中", running: "执行中", completed: "通过", failed: "失败", pending: "待执行", passed: "通过" };
 const showError = (error: unknown) => error instanceof Error ? error.message : "请求失败";
+type CaseOptions = Awaited<ReturnType<typeof weakNetworkOptions>> & { page: number };
 
 export default function WeakNetworkPage() {
-  const [title, setTitle] = useState("");
-  const [casePage, setCasePage] = useState(1);
-  const [options, setOptions] = useState<Awaited<ReturnType<typeof weakNetworkOptions>>>();
+  const { token } = theme.useToken();
+  const [options, setOptions] = useState<CaseOptions>();
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const optionsRequest = useRef<AbortController>();
   const [caseId, setCaseId] = useState<number>();
   const [profileId, setProfileId] = useState<string>();
   const [history, setHistory] = useState<{ items: AutomationRun[]; total: number }>({ items: [], total: 0 });
@@ -20,16 +22,41 @@ export default function WeakNetworkPage() {
   const [submitError, setSubmitError] = useState("");
   const profile = options?.profiles.find(item => item.id === profileId);
 
-  useEffect(() => {
+  const loadCases = useCallback(async (casePage: number) => {
+    if (optionsRequest.current) return;
     const controller = new AbortController();
-    weakNetworkOptions(title, casePage, controller.signal).then(data => {
-      setOptions(data);
-      setOptionsError("");
-    }).catch(error => {
+    optionsRequest.current = controller;
+    setOptionsLoading(true);
+    setOptionsError("");
+    try {
+      const data = await weakNetworkOptions("", casePage, controller.signal);
+      if (controller.signal.aborted) return;
+      setOptions(previous => {
+        if (!previous || casePage === 1) return { ...data, page: casePage };
+        const existing = new Set(previous.cases.map(item => item.id));
+        return {
+          ...data,
+          page: casePage,
+          cases: [...previous.cases, ...data.cases.filter(item => !existing.has(item.id))],
+        };
+      });
+    } catch (error) {
       if (!controller.signal.aborted) setOptionsError(showError(error));
-    });
-    return () => controller.abort();
-  }, [title, casePage]);
+    } finally {
+      if (!controller.signal.aborted) {
+        optionsRequest.current = undefined;
+        setOptionsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCases(1);
+    return () => {
+      optionsRequest.current?.abort();
+      optionsRequest.current = undefined;
+    };
+  }, [loadCases]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,15 +98,20 @@ export default function WeakNetworkPage() {
     <Typography.Title level={3}>弱网测试</Typography.Title>
     <Card title="发起测试">
       <Space direction="vertical" style={{ width: "100%" }}>
-        {optionsError && <Alert type="error" message={optionsError} />}
+        {optionsError && <Alert type="error" message={optionsError}
+          action={<Button size="small" onClick={() => void loadCases((options?.page ?? 0) + 1)}>重试</Button>} />}
         {submitError && <Alert type="error" message={submitError} />}
         <Space wrap>
-          <Input.Search aria-label="搜索自动化用例" placeholder="搜索自动化用例" maxLength={80}
-            onSearch={value => { setCaseId(undefined); setCasePage(1); setTitle(value); }} />
           <Select aria-label="自动化用例" placeholder="选择自动化用例" value={caseId} onChange={setCaseId}
-            style={{ width: 260 }} options={options?.cases.map(item => ({ value: item.id, label: item.title }))} />
-          <Button disabled={casePage === 1} onClick={() => { setCaseId(undefined); setCasePage(casePage - 1); }}>上一批</Button>
-          <Button disabled={!options?.has_more} onClick={() => { setCaseId(undefined); setCasePage(casePage + 1); }}>下一批</Button>
+            style={{ width: 260 }} listHeight={token.controlHeight * 5} loading={optionsLoading}
+            options={options?.cases.map(item => ({ value: item.id, label: item.title }))}
+            notFoundContent={optionsLoading ? <Spin size="small" /> : "暂无自动化用例"}
+            onPopupScroll={({ currentTarget }) => {
+              const { scrollHeight, scrollTop, clientHeight } = currentTarget;
+              if (options?.has_more && !optionsLoading && scrollHeight - scrollTop - clientHeight <= token.controlHeight) {
+                void loadCases(options.page + 1);
+              }
+            }} />
           <Select aria-label="弱网环境" placeholder="选择弱网环境" value={profileId} onChange={setProfileId}
             style={{ width: 180 }} options={options?.profiles.map(item => ({ value: item.id, label: item.label }))} />
           <Button type="primary" disabled={!caseId || !profileId} loading={submitting} onClick={submit}>开始测试</Button>
