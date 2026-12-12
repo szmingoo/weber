@@ -46,7 +46,7 @@ def execute_review(review_id: int):
         if cancelled():
             status = "cancelled"
         else:
-            config, key = model_configuration(requires_vision=True)
+            config, key = model_configuration(requires_vision=bool(images))
             model_name = str(config["model"])
             with SyncSessionLocal() as db:
                 db.execute(update(RequirementReview).where(RequirementReview.id == review_id).values(model_name=model_name))

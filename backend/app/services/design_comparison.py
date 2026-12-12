@@ -119,7 +119,7 @@ def comparison_model():
     except (RuntimeError, SQLAlchemyError):
         raise ComparisonError("无法读取模型配置，请联系管理员检查基础设置") from None
     model = str(config["model"]).lower()
-    if model in {"deepseek-chat", "deepseek-reasoner"} or model.startswith("deepseek-v4"):
+    if not config.get("supports_images") and (model in {"deepseek-chat", "deepseek-reasoner"} or model.startswith("deepseek-v4")):
         raise ComparisonError("当前模型不支持图片，请在基础设置中选择支持视觉的模型")
     return config, key
 

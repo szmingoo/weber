@@ -10,7 +10,7 @@ from app.services.code_review import CodeReviewError, GITLAB_KEY, ReviewCleanupE
 from app.services.code_review_docker import run_container, stop_container
 from app.services.code_review_jobs import kubernetes_client, start_job, stop_job, wait_for_job
 from app.services.code_scans import ACTIVE, scan_repository
-from app.services.platform_runtime_settings import decode_model, decrypt_secret, read_setting_sync, TEXT_MODEL_KEY
+from app.services.platform_runtime_settings import decode_model, decrypt_secret, read_ai_model_sync, read_setting_sync
 from app.services.schedule_timing import shanghai_now
 from app.workers.celery_app import celery_app
 
@@ -22,15 +22,15 @@ def save(scan_id, **values):
         db.execute(update(CodeScan).where(CodeScan.id == scan_id, CodeScan.status.in_(ACTIVE)).values(**values))
 
 
-def execute(row: CodeScan, name: str, gitlab: dict, text_model: dict, recovering: bool):
+def execute(row: CodeScan, name: str, gitlab: dict, ai_model: dict, recovering: bool):
     target, encrypted = gitlab_review_config(gitlab)
     _, url = scan_repository(row.repository_url, target)
     if url != row.repository_url or not settings.code_scan_image.strip():
         raise CodeReviewError("扫描目标或执行镜像配置无效")
     token = decrypt_secret(encrypted)
-    model, key = decode_model(text_model)
-    if not model or not text_model.get("model") or not text_model.get("base_url"):
-        raise CodeReviewError("请先在基础设置中配置文本模型")
+    model, key = decode_model(ai_model)
+    if not model or not ai_model.get("model") or not ai_model.get("base_url"):
+        raise CodeReviewError("请先在基础设置中配置 AI 模型")
 
     def scanning():
         save(row.id, status="scanning")
@@ -70,7 +70,7 @@ def run_scan(scan_id):
             row.status = "pulling"
             row.started_at = shanghai_now()
         gitlab = read_setting_sync(db, GITLAB_KEY) or {}
-        model = read_setting_sync(db, TEXT_MODEL_KEY) or {}
+        model = read_ai_model_sync(db) or {}
     report, error = row.result, row.error
     try:
         if not cleaning:

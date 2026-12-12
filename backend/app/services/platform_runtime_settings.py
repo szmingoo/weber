@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import SyncSessionLocal
 from app.models import PlatformAppSetting
-from app.services.model_providers import harness_model_config, normalized_model
+from app.services.model_providers import harness_models_config, normalized_model
 
 logger = logging.getLogger(__name__)
 MODEL_KEY = "model"
@@ -69,14 +69,17 @@ def read_setting_sync(db: Session, key: str) -> dict[str, Any] | None:
     return dict(row.value) if row is not None and isinstance(row.value, dict) else None
 
 
-async def read_review_model(db: AsyncSession) -> dict[str, Any]:
+async def read_ai_model(db: AsyncSession) -> dict[str, Any]:
     return await read_setting(db, TEXT_MODEL_KEY) or await read_setting(db, MODEL_KEY)
 
 
-def get_model_config(*, prefer_text: bool = False) -> tuple[dict[str, Any] | None, str]:
+def read_ai_model_sync(db: Session, *, requires_vision: bool = False) -> dict[str, Any] | None:
+    return (None if requires_vision else read_setting_sync(db, TEXT_MODEL_KEY)) or read_setting_sync(db, MODEL_KEY)
+
+
+def get_model_config(*, requires_vision: bool = False) -> tuple[dict[str, Any] | None, str]:
     with SyncSessionLocal() as db:
-        value = read_setting_sync(db, TEXT_MODEL_KEY) if prefer_text else None
-        value = value or read_setting_sync(db, MODEL_KEY)
+        value = read_ai_model_sync(db, requires_vision=requires_vision)
     return decode_model(value)
 
 
@@ -89,10 +92,13 @@ def decode_model(value: dict | None) -> tuple[dict[str, Any] | None, str]:
     return normalized_model(config), api_key
 
 
-def get_text_model_config() -> tuple[dict[str, Any] | None, str]:
+def _saved_harness_config():
     with SyncSessionLocal() as db:
-        value = read_setting_sync(db, TEXT_MODEL_KEY)
-    return decode_model(value)
+        vision = read_setting_sync(db, MODEL_KEY)
+        text = read_setting_sync(db, TEXT_MODEL_KEY)
+    vision_config, vision_key = decode_model(vision)
+    text_config, text_key = decode_model(text)
+    return harness_models_config(vision_config, vision_key, text_config, text_key)
 
 
 def get_dingtalk_config() -> tuple[dict[str, Any] | None, str]:
@@ -125,18 +131,14 @@ def get_figma_access_token() -> str:
 
 async def apply_saved_model_config(*, attempts: int = 12) -> bool:
     try:
-        config, api_key = get_model_config()
-        text, text_key = get_text_model_config()
-    except RuntimeError:
-        logger.exception("saved Harness model settings could not be decrypted")
+        payload = await asyncio.to_thread(_saved_harness_config)
+    except (RuntimeError, SQLAlchemyError):
+        logger.exception("saved Harness model settings could not be loaded")
         return False
-    if config is None and text is None:
+    if payload is None:
         return False
     from app.services.harness_workspace import HarnessWorkspaceError, apply_harness_model_config
 
-    payload = harness_model_config(config or {}, api_key)
-    if text:
-        payload["text_model"] = harness_model_config(text, text_key)
     for attempt in range(attempts):
         try:
             await apply_harness_model_config(payload)

@@ -39,10 +39,23 @@ def model_origin(url):
 def harness_model_config(config, key):
     value = normalized_model(config)
     model = str(value["model"]).lower()
-    vision = model.startswith(("minicpm-v", "qwen3-vl")) or (provider_of(value) == "deepseek" and model == "deepseek-flash")
+    legacy_vision = model.startswith(("minicpm-v", "qwen3-vl")) or (provider_of(value) == "deepseek" and model == "deepseek-flash")
+    vision = value.get("supports_images", legacy_vision)
     return {**{name: value[name] for name in ("base_url", "model", "context_window", "max_tokens")},
             "input_modalities": ["text", "image"] if vision else ["text"],
             "api_key": key or ("no-auth" if provider_of(value) in {"local", "custom"} else "")}
+
+
+def harness_models_config(vision, vision_key, text, text_key):
+    if not vision and not text:
+        return None
+    text_payload = harness_model_config({**text, "supports_images": False}, text_key) if text else None
+    if not vision:
+        return text_payload
+    payload = harness_model_config(vision, vision_key)
+    if text_payload:
+        payload["text_model"] = text_payload
+    return payload
 
 
 def inference_options(config):

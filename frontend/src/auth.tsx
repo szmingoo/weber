@@ -41,6 +41,7 @@ const DEFAULT_MODULES = [
   "/dashboard",
   "/tasks",
   "/schedules",
+  "/sql-generator",
   "/apitest",
   "/apitest/interfaces",
   "/integration-tests",

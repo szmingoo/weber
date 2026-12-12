@@ -33,7 +33,7 @@ async def require_integration(request: Request, db: AsyncSession = Depends(get_d
     if account.role != "admin":
         visibility = await db.get(PlatformRoleModuleVisibility, account.role)
         if visibility is None or "/integration-tests" not in visibility.modules:
-            raise HTTPException(403, "没有回归测试模块的访问权限")
+            raise HTTPException(403, "没有接口自动化测试模块的访问权限")
 
 
 router = APIRouter(prefix="/api/integration-tests", tags=["integration-tests"], dependencies=[Depends(require_integration)])

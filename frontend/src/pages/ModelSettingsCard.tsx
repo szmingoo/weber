@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Checkbox, Form, Input, Select, Space, Typography, message } from "antd";
+import { Alert, Button, Card, Checkbox, Form, Input, Select, Typography, message } from "antd";
 import { EyeInvisibleOutlined, EyeOutlined } from "@ant-design/icons";
 import {
-  fetchRuntimeSecret, testModelSettings, updateModelSettings,
+  fetchRuntimeSecret, testAndSaveModelSettings,
   type ModelConnectionResult, type ModelKind, type ModelProvider, type ModelSettings,
 } from "../api";
 
@@ -23,7 +23,6 @@ export default function ModelSettingsCard({ kind, saved, onSaved }: {
   const textOnly = kind === "text_model";
   const localModel = textOnly ? "qwen3-4b-instruct-2507" : "minicpm-v-4.6";
   const [modelForm] = Form.useForm<ModelFormValues>();
-  const [savingModel, setSavingModel] = useState(false);
   const [testingModel, setTestingModel] = useState(false);
   const [connectionResult, setConnectionResult] = useState<ModelConnectionResult>();
   const [clearApiKey, setClearApiKey] = useState(false);
@@ -60,36 +59,23 @@ export default function ModelSettingsCard({ kind, saved, onSaved }: {
     clear_api_key: clearApiKey,
   });
 
-  const testConnection = async () => {
+  const testConnection = async (values: ModelFormValues) => {
+    if (testingModel || loadingApiKey) return;
     setConnectionResult(undefined);
-    const values = await modelForm.validateFields().catch(() => undefined);
-    if (!values) return;
     setTestingModel(true);
     try {
-      setConnectionResult(await testModelSettings(modelPayload(values), kind));
+      const result = await testAndSaveModelSettings(modelPayload(values), kind);
+      setConnectionResult(result);
+      if (result.model) {
+        onSaved(result.model);
+        setReuseSavedKey(true);
+        setClearApiKey(false);
+        setApiKeyVisible(false);
+      }
     } catch (error) {
-      setConnectionResult({ ok: false, message: error instanceof Error ? error.message : "测试连接失败", elapsed_ms: 0 });
+      setConnectionResult({ ok: false, message: error instanceof Error ? error.message : "测试或保存模型失败", elapsed_ms: 0 });
     } finally {
       setTestingModel(false);
-    }
-  };
-
-  const saveModel = async (values: ModelFormValues) => {
-    if (testingModel) return;
-    setSavingModel(true);
-    setConnectionResult(undefined);
-    try {
-      const result = await updateModelSettings(modelPayload(values), kind);
-      onSaved(result.model);
-      setProvider(result.model.provider); setReuseSavedKey(true);
-      setClearApiKey(false);
-      modelForm.setFieldValue("api_key", result.model.api_key_configured ? SECRET_MASK : undefined);
-      setApiKeyVisible(false);
-      message.success(textOnly ? "文本模型已保存" : "多模态模型已保存并应用");
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : "保存模型配置失败");
-    } finally {
-      setSavingModel(false);
     }
   };
 
@@ -121,10 +107,10 @@ export default function ModelSettingsCard({ kind, saved, onSaved }: {
 
   return <Card title={textOnly ? "文本模型" : "多模态模型"}>
     <Typography.Paragraph type="secondary">{textOnly
-      ? "代码审查、需求审查、用例生成和智能测试中的纯文本请求优先使用此模型。"
-      : "设计图与截图对比、智能测试中的图像请求使用此模型。"}</Typography.Paragraph>
-    <Form name={kind} form={modelForm} layout="vertical" disabled={savingModel || testingModel}
-      onFinish={saveModel} onValuesChange={(changed, values) => {
+      ? "平台优先使用此模型处理纯文本请求。"
+      : "平台使用此模型处理图片。单独配置时，也可以处理纯文本请求。"}</Typography.Paragraph>
+    <Form name={kind} form={modelForm} layout="vertical" disabled={testingModel}
+      onFinish={testConnection} onValuesChange={(changed, values) => {
       setConnectionResult(undefined);
       if ("base_url" in changed && saved) {
         let same = false;
@@ -198,14 +184,12 @@ export default function ModelSettingsCard({ kind, saved, onSaved }: {
       }}>
         清除已保存的 API 密钥
       </Checkbox>
-      <Space wrap style={{ marginTop: 20 }}>
-        <Button type="primary" htmlType="submit" loading={savingModel} disabled={testingModel || loadingApiKey}>
-          {textOnly ? "保存文本模型" : "保存并应用多模态模型"}
+      <div style={{ marginTop: 20 }}>
+        <Button type="primary" htmlType="submit" loading={testingModel} disabled={loadingApiKey}>
+          测试连接并保存
         </Button>
-        <Button htmlType="button" loading={testingModel} disabled={savingModel || loadingApiKey}
-          onClick={() => void testConnection()}>测试连接</Button>
-      </Space>
-      {connectionResult && <Alert type={connectionResult.ok ? "success" : "error"} showIcon
+      </div>
+      {connectionResult && <Alert type={connectionResult.ok ? connectionResult.applied === false ? "warning" : "success" : "error"} showIcon
         message={connectionResult.message}
         description={connectionResult.elapsed_ms > 0 ? `耗时 ${connectionResult.elapsed_ms} ms` : undefined}
         style={{ marginTop: 12 }} />}

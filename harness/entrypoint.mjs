@@ -266,6 +266,12 @@ const modelRouter = createServer(async (req, res) => {
       return;
     }
     const config = includesImage(body.messages) ? routes.vision : routes.text;
+    if (!config) {
+      res.writeHead(422, { "content-type": "application/json" }).end(JSON.stringify({
+        error: { message: "此请求包含图片，请先在基础设置中配置多模态模型" },
+      }));
+      return;
+    }
     body.model = config.model;
     const headers = { "content-type": "application/json" };
     if (config.api_key) headers.authorization = `Bearer ${config.api_key}`;
@@ -325,21 +331,15 @@ const launchServer = createServer((req, res) => {
           res.end('{"ok":false}');
           return;
         }
-        if (body.text_model) {
-          const text = body.text_model;
-          runtimeCordisPatch(modelRouterBase, body.model.trim(), {
-            context_window: Math.min(body.context_window ?? 32768, text.context_window ?? 32768),
-            max_tokens: Math.min(body.max_tokens ?? 8192, text.max_tokens ?? 8192),
-            input_modalities: ["text", "image"],
-          });
-          modelRoutes = { vision: body, text };
-          process.env.OPENAI_API_KEY = internalToken;
-        } else {
-          runtimeCordisPatch(body.base_url, body.model.trim(), body);
-          modelRoutes = null;
-          if (body.api_key) process.env.OPENAI_API_KEY = body.api_key;
-          else delete process.env.OPENAI_API_KEY;
-        }
+        const text = body.text_model ?? body;
+        const vision = body.text_model || body.input_modalities?.includes("image") ? body : null;
+        runtimeCordisPatch(modelRouterBase, body.model.trim(), {
+          context_window: Math.min(body.context_window ?? 32768, text.context_window ?? 32768),
+          max_tokens: Math.min(body.max_tokens ?? 8192, text.max_tokens ?? 8192),
+          input_modalities: vision ? ["text", "image"] : ["text"],
+        });
+        modelRoutes = { vision, text };
+        process.env.OPENAI_API_KEY = internalToken;
         await restartDsh();
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
         res.end('{"ok":true}');

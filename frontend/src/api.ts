@@ -172,6 +172,17 @@ export function testDatabaseConnection(payload: { database_type: DatabaseType; p
   return request<DatabaseConnectionTestResult>(`${DATABASE_CONNECTIONS_URL}/test`, { method: "POST", body: JSON.stringify(payload) });
 }
 
+export type SqlGeneratorConnection = Pick<DatabaseConnectionSummary, "id" | "name" | "database_type">;
+export type SqlGenerationInput = { connection_id: number; description: string; tables?: string };
+export type SqlGenerationResult = { sql: string; clarification: string };
+
+export const fetchSqlGeneratorConnections = (signal?: AbortSignal) =>
+  request<{ items: SqlGeneratorConnection[] }>("/api/sql-generator/connections", { cache: "no-store", signal });
+export const generateSql = (input: SqlGenerationInput, signal?: AbortSignal) =>
+  request<SqlGenerationResult>("/api/sql-generator/generate", {
+    method: "POST", body: JSON.stringify(input), signal,
+  });
+
 export function fetchHarnessSession() {
   if (!harnessSessionRequest) {
     harnessSessionRequest = request<{ url: string }>("/api/harness/session", { cache: "no-store" })
@@ -257,17 +268,12 @@ export interface ModelConnectionResult {
   ok: boolean;
   message: string;
   elapsed_ms: number;
+  model?: ModelSettings;
+  applied?: boolean;
 }
 
-export function updateModelSettings(payload: ModelSettingsInput, kind: ModelKind = "model") {
-  return request<{ model: ModelSettings }>(`/api/settings/runtime/${kind}`, {
-    method: "PUT",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function testModelSettings(payload: ModelSettingsInput, kind: ModelKind) {
-  return request<ModelConnectionResult>(`/api/settings/runtime/${kind}/test`, {
+export function testAndSaveModelSettings(payload: ModelSettingsInput, kind: ModelKind) {
+  return request<ModelConnectionResult>(`/api/settings/runtime/${kind}/test?save=true`, {
     method: "POST",
     body: JSON.stringify(payload),
   });

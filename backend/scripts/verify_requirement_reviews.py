@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 import httpx
 from openpyxl import Workbook
+from PIL import Image
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
 from sqlalchemy import delete
@@ -73,7 +74,8 @@ def parser_checks():
     _, segments = extract_document("qa.pdf", buffer.getvalue(), "f4")
     assert "Users may submit" in segments[0]["text"] and segments[0]["location"] == "第 1 页"
     blank = PdfWriter(); blank.add_blank_page(width=100, height=100); buffer = io.BytesIO(); blank.write(buffer)
-    rejected("scan.pdf", buffer.getvalue(), "没有提取到文字")
+    metadata, segments = extract_document("scan.pdf", buffer.getvalue(), "scan")
+    assert not segments and metadata["characters"] == 0 and metadata["warnings"]
     blank.encrypt("qa"); buffer = io.BytesIO(); blank.write(buffer)
     rejected("encrypted.pdf", buffer.getvalue(), "加密")
     rejected("qa.exe", b"anything", "不支持")
@@ -197,11 +199,25 @@ async def api_checks():
             assert (await client.get("/api/requirement-reviews", headers=headers[2])).status_code == 403
             async with httpx.AsyncClient(transport=transport, base_url="http://local") as anonymous:
                 assert (await anonymous.get("/api/requirement-reviews")).status_code == 401
-            with patch("app.routers.requirement_reviews.model_configuration", return_value=CONFIG), patch("app.workers.requirement_reviews.review_requirements_job.apply_async") as dispatch:
+            with patch("app.routers.requirement_reviews.model_configuration", return_value=CONFIG) as select_model, patch("app.workers.requirement_reviews.review_requirements_job.apply_async") as dispatch:
                 for description, files in [("需求", [("files", ("qa.exe", b"invalid"))]), ("需求", [("files", ("qa.txt", b""))]), ("需求", [("files", (f"{i}.txt", TEXT.encode())) for i in range(2)])]:
                     response = await client.post("/api/requirement-reviews", data={"description": description}, files=files)
                     assert response.status_code == 422, response.text
                 assert not dispatch.called
+                image = io.BytesIO()
+                Image.new("RGB", (2, 2), "blue").save(image, "PNG")
+                document = io.BytesIO()
+                with zipfile.ZipFile(document, "w") as archive:
+                    archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>提交申请流程</w:t></w:r></w:p></w:body></w:document>')
+                    archive.writestr("word/media/flow.png", image.getvalue())
+                select_model.side_effect = ReviewError("请配置多模态模型")
+                image_job = await client.post(
+                    "/api/requirement-reviews", data={"description": "包含图片的需求"},
+                    files=[("files", ("qa.docx", document.getvalue()))],
+                )
+                assert image_job.status_code == 503 and "多模态模型" in image_job.json()["detail"]
+                select_model.assert_called_once_with(requires_vision=True)
+                select_model.side_effect = None
                 assert (await client.post("/api/requirement-reviews", data={"title": "缺少需求文件"})).status_code == 422
                 assert (await client.post("/api/requirement-reviews", data={"description": "字" * 201}, files=[("files", ("qa.txt", TEXT.encode()))])).status_code == 422
                 assert (await client.post("/api/requirement-reviews", data={"description": "需求", "title": "名" * 21}, files=[("files", ("qa.txt", TEXT.encode()))])).status_code == 422
@@ -215,6 +231,7 @@ async def api_checks():
                     assert response.json()["title"] == "需求评审自定义名称"
                     return response.json()["id"]
                 first = await create()
+                select_model.assert_called_with(requires_vision=False)
                 assert dispatch.call_args.kwargs["queue"] == BUSINESS_AI_QUEUE
                 parallel = await client.post("/api/requirement-reviews", data={"description": "并行评审"}, files=[("files", ("qa.txt", TEXT.encode()))])
                 assert parallel.status_code == 202

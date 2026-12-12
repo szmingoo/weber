@@ -5,6 +5,7 @@ import { Navigate } from "react-router-dom";
 import DashboardPage from "../pages/Dashboard";
 import ModelComparisonPage from "../pages/ModelComparison";
 import ScheduleListPage from "../pages/ScheduleList";
+import SqlGeneratorPage from "../pages/SqlGenerator";
 import ReportsPage from "../pages/Reports";
 import ReportDetailPage from "../pages/ReportDetail";
 import ApiTestPage from "../pages/ApiTest";
@@ -73,6 +74,12 @@ export const appRoutes: AppRoute[] = [
   },
   { path: "/schedules/apitest_report", title: "接口自动化报告", element: <ScheduleReportPage />, hideInMenu: true, menuKey: "/schedules" },
   {
+    path: "/sql-generator",
+    title: "SQL 生成器",
+    icon: <DatabaseOutlined />,
+    element: <SqlGeneratorPage />,
+  },
+  {
     path: "/reports",
     title: "执行记录",
     icon: <FileTextOutlined />,
@@ -94,7 +101,7 @@ export const appRoutes: AppRoute[] = [
     element: <ModuleLanding paths={["/apitest/interfaces", "/integration-tests", "/performancetest"]} />,
     children: [
       { path: "/apitest/interfaces", title: "单接口测试", icon: <ApiOutlined />, element: <ApiTestPage /> },
-      { path: "/integration-tests", title: "回归测试", icon: <ApartmentOutlined />, element: <IntegrationTestPage /> },
+      { path: "/integration-tests", title: "自动化测试", icon: <ApartmentOutlined />, element: <IntegrationTestPage /> },
       { path: "/performancetest", title: "性能测试", icon: <ThunderboltOutlined />, element: <PerformanceTestPage /> },
     ],
   },

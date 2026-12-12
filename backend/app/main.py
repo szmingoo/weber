@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
     from app.routers.functional_testing import router as functional_testing_router
     from app.routers.schedules import router as schedules_router
     from app.routers.settings import router as settings_router
+    from app.routers.sql_generator import router as sql_generator_router
     from app.routers.security_testing import router as security_testing_router
     from app.routers.benchmark_data import router as benchmark_data_router
     from app.routers.benchmark_comparisons import router as benchmark_comparisons_router
@@ -111,6 +112,7 @@ def create_app() -> FastAPI:
     application.include_router(integration_router)
     application.include_router(perftest_router)
     application.include_router(project_config_router)
+    application.include_router(sql_generator_router)
     application.include_router(comparison_environments_router)
     application.include_router(requirement_reviews_router)
     application.include_router(code_reviews_router)

@@ -54,10 +54,12 @@ class ReviewReport(BaseModel):
 
 def model_configuration(*, requires_vision: bool = False):
     try:
-        config, key = get_model_config(prefer_text=not requires_vision)
+        config, key = get_model_config(requires_vision=requires_vision)
     except RuntimeError:
         raise ReviewError("无法读取模型配置，请联系管理员检查基础设置") from None
     if not config or not str(config.get("base_url") or "").strip() or not str(config.get("model") or "").strip():
+        if requires_vision:
+            raise ReviewError("此任务需要识别图片，请先在基础设置中配置多模态模型")
         raise ReviewError("请先在基础设置中配置 AI 模型")
     return config, key
 

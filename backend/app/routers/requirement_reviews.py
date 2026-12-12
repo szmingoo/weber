@@ -64,7 +64,7 @@ async def owned_row(db, owner, review_id, lock=False):
 @router.get("/capabilities")
 async def capabilities(_owner: str = Depends(require_review)):
     try:
-        config, _key = await asyncio.to_thread(model_configuration, requires_vision=True)
+        config, _key = await asyncio.to_thread(model_configuration)
         model_name, ready, error = str(config["model"]), True, None
     except ReviewError as exc:
         model_name, ready, error = "", False, str(exc)
@@ -110,10 +110,6 @@ async def create_review(request: Request, description: str = Form(min_length=1, 
         raise HTTPException(422, "请输入简短需求描述")
     if not 1 <= len(files) <= MAX_FILES:
         raise HTTPException(422, "请上传一个需求文档")
-    try:
-        await asyncio.to_thread(model_configuration, requires_vision=True)
-    except ReviewError as exc:
-        raise HTTPException(503, str(exc)) from None
     # Do not keep a platform DB transaction open while reading and parsing documents.
     await db.rollback()
     metadata, sources, images, total_bytes = [], [], [], 0
@@ -135,7 +131,11 @@ async def create_review(request: Request, description: str = Form(min_length=1, 
         for uploaded in files:
             await uploaded.close()
     if not images and not any(item.get("characters") for item in metadata):
-        raise DocumentError("没有提取到文字或图片；请上传包含文字或可识别图片的文档")
+        raise HTTPException(422, "没有提取到文字或图片，请上传包含文字或可识别图片的文档")
+    try:
+        await asyncio.to_thread(model_configuration, requires_vision=bool(images))
+    except ReviewError as exc:
+        raise HTTPException(503, str(exc)) from None
     sources.insert(0, {"id": "description", "file_id": "description", "filename": "需求描述", "location": "用户输入", "text": description})
     return await enqueue_review(db, owner, description, metadata, sources, title=title.strip(), images=images)
 
@@ -174,7 +174,7 @@ async def retry_review(review_id: int, owner: str = Depends(require_review), db:
     description, files, sources, title = row.description, copy.deepcopy(row.files), copy.deepcopy(row.sources), row.title
     images = copy.deepcopy(row.images or [])
     try:
-        await asyncio.to_thread(model_configuration, requires_vision=True)
+        await asyncio.to_thread(model_configuration, requires_vision=bool(images))
     except ReviewError as exc:
         raise HTTPException(503, str(exc)) from None
     return await enqueue_review(db, owner, description, files, sources, title=title, images=images)

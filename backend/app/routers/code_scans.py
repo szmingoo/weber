@@ -16,7 +16,7 @@ from app.routers.code_reviews import module_owner, read_token
 from app.services.code_review import GITLAB_KEY, CodeReviewError, gitlab_review_config
 from app.services.code_review_commits import branch_head, normalize_branch
 from app.services.code_scans import ACTIVE, SCAN_LABELS, ScanKind, repository_draft, scan_repository
-from app.services.platform_runtime_settings import TEXT_MODEL_KEY, read_setting
+from app.services.platform_runtime_settings import read_ai_model, read_setting
 from app.services.schedule_timing import shanghai_now
 
 router = APIRouter(prefix="/api/code-scans/{kind}", tags=["code-scans"])
@@ -46,9 +46,9 @@ async def owned(db, kind, user, scan_id, *, lock=False):
 
 async def configuration(db):
     target, encrypted = gitlab_review_config(await read_setting(db, GITLAB_KEY))
-    model = await read_setting(db, TEXT_MODEL_KEY)
+    model = await read_ai_model(db)
     if not model.get("model") or not model.get("base_url"):
-        raise CodeReviewError("请先在基础设置中配置文本模型")
+        raise CodeReviewError("请先在基础设置中配置 AI 模型")
     if not settings.code_scan_image.strip():
         raise CodeReviewError("请先配置代码扫描执行镜像 CODE_SCAN_IMAGE")
     return target, encrypted

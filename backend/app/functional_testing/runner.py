@@ -279,7 +279,7 @@ def execute_job(job_id: int):
     thread.start()
     try:
         prompts = case_prompt_bundle(kind)
-        config, key = model_configuration(requires_vision=True)
+        config, key = model_configuration(requires_vision=bool(images))
         with SyncSessionLocal() as db:
             db.execute(update(FunctionalTestJob).where(FunctionalTestJob.id == job_id).values(model_name=config["model"]))
             db.commit()

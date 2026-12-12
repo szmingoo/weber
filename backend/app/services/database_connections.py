@@ -12,7 +12,7 @@ import ssl
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -140,72 +140,78 @@ def _endpoint(profile: dict, port: int):
                 thread.join(timeout=2)
 
 
+@contextmanager
+def open_database(database_type: str, profile: dict, *, readonly: bool = False):
+    port = profile["port"] or (3306 if database_type == "mysql" else 5432)
+    with tempfile.TemporaryDirectory(prefix="autotest-db-") as temporary, _endpoint(profile, port) as (host, endpoint_port):
+        tls = profile["ssl"]
+        paths = {}
+        for name in ("ca_cert", "client_cert", "client_key"):
+            if tls.get(name):
+                path = Path(temporary) / name
+                path.write_text(tls[name], encoding="utf-8")
+                os.chmod(path, 0o600)
+                paths[name] = str(path)
+        if database_type == "mysql":
+            import pymysql
+
+            context = None
+            if tls["enabled"]:
+                context = ssl.create_default_context(cafile=paths.get("ca_cert"))
+                if not tls["verify"]:
+                    context.check_hostname = False
+                    context.verify_mode = ssl.CERT_NONE
+                if paths.get("client_cert"):
+                    context.load_cert_chain(paths["client_cert"], paths["client_key"], password="")
+            connection = pymysql.connect(
+                host=profile["host"], port=port, user=profile["username"], password=profile["password"],
+                database=profile["database"] or None, connect_timeout=5, read_timeout=5, write_timeout=5,
+                ssl=context, defer_connect=True,
+            )
+            try:
+                with socket.create_connection((host, endpoint_port), timeout=5) as stream:
+                    connection.connect(sock=stream)
+                    with connection.cursor() as cursor:
+                        if tls["enabled"]:
+                            cursor.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
+                            cipher = cursor.fetchone()
+                            if not cipher or not cipher[1]:
+                                raise ssl.SSLError("服务器未建立 SSL 连接")
+                        if readonly:
+                            cursor.execute("START TRANSACTION READ ONLY")
+                    yield connection
+            finally:
+                if connection.open:
+                    connection.close()
+            return
+
+        import psycopg2
+
+        kwargs = {
+            "host": profile["host"], "port": endpoint_port, "user": profile["username"],
+            "password": profile["password"], "dbname": profile["database"] or "postgres", "connect_timeout": 5,
+            "options": "-c statement_timeout=5000", "sslmode": "disable",
+        }
+        if profile["ssh"]["enabled"]:
+            kwargs["hostaddr"] = host
+        if tls["enabled"]:
+            kwargs["sslmode"] = "verify-full" if tls["verify"] else "require"
+            if tls["verify"] and not paths.get("ca_cert") and ssl.get_default_verify_paths().cafile:
+                kwargs["sslrootcert"] = ssl.get_default_verify_paths().cafile
+            for name, option in (("ca_cert", "sslrootcert"), ("client_cert", "sslcert"), ("client_key", "sslkey")):
+                if name in paths:
+                    kwargs[option] = paths[name]
+        with closing(psycopg2.connect(**kwargs)) as connection:
+            connection.set_session(readonly=readonly, autocommit=True)
+            yield connection
+
+
 def probe_database(database_type: str, profile: dict) -> dict:
     started = time.perf_counter()
     try:
-        port = profile["port"] or (3306 if database_type == "mysql" else 5432)
-        with tempfile.TemporaryDirectory(prefix="autotest-db-") as temporary, _endpoint(profile, port) as (host, endpoint_port):
-            tls = profile["ssl"]
-            paths = {}
-            for name in ("ca_cert", "client_cert", "client_key"):
-                if tls.get(name):
-                    path = Path(temporary) / name
-                    path.write_text(tls[name], encoding="utf-8")
-                    os.chmod(path, 0o600)
-                    paths[name] = str(path)
-            if database_type == "mysql":
-                import pymysql
-                context = None
-                if tls["enabled"]:
-                    context = ssl.create_default_context(cafile=paths.get("ca_cert"))
-                    if not tls["verify"]:
-                        context.check_hostname = False
-                        context.verify_mode = ssl.CERT_NONE
-                    if paths.get("client_cert"):
-                        context.load_cert_chain(paths["client_cert"], paths["client_key"], password="")
-                connection = pymysql.connect(
-                    host=profile["host"], port=port, user=profile["username"], password=profile["password"],
-                    database=profile["database"] or None, connect_timeout=5, read_timeout=5, write_timeout=5,
-                    ssl=context, defer_connect=True,
-                )
-                try:
-                    with socket.create_connection((host, endpoint_port), timeout=5) as stream:
-                        connection.connect(sock=stream)
-                        with connection.cursor() as cursor:
-                            if tls["enabled"]:
-                                cursor.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
-                                cipher = cursor.fetchone()
-                                if not cipher or not cipher[1]:
-                                    raise ssl.SSLError("服务器未建立 SSL 连接")
-                            cursor.execute("SELECT 1")
-                            cursor.fetchone()
-                finally:
-                    if connection.open:
-                        connection.close()
-            else:
-                import psycopg2
-                kwargs = {
-                    "host": profile["host"], "port": endpoint_port, "user": profile["username"],
-                    "password": profile["password"], "dbname": profile["database"] or "postgres", "connect_timeout": 5,
-                    "options": "-c statement_timeout=5000", "sslmode": "disable",
-                }
-                if profile["ssh"]["enabled"]:
-                    kwargs["hostaddr"] = host
-                if tls["enabled"]:
-                    kwargs["sslmode"] = "verify-full" if tls["verify"] else "require"
-                    if tls["verify"] and not paths.get("ca_cert") and ssl.get_default_verify_paths().cafile:
-                        kwargs["sslrootcert"] = ssl.get_default_verify_paths().cafile
-                    for name, option in (("ca_cert", "sslrootcert"), ("client_cert", "sslcert"), ("client_key", "sslkey")):
-                        if name in paths:
-                            kwargs[option] = paths[name]
-                connection = psycopg2.connect(**kwargs)
-                try:
-                    connection.set_session(readonly=True, autocommit=True)
-                    with connection.cursor() as cursor:
-                        cursor.execute("SELECT 1")
-                        cursor.fetchone()
-                finally:
-                    connection.close()
+        with open_database(database_type, profile, readonly=(database_type == "postgresql")) as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
         return {"ok": True, "message": "连接成功", "elapsed_ms": round((time.perf_counter() - started) * 1000)}
     except Exception as exc:
         # Driver messages can include passwords/DSNs; return a bounded, classified reason.

@@ -21,7 +21,7 @@ from app.services.code_review import (
 )
 from app.services.platform_modules import has_module
 from app.services.code_review_commits import normalize_branch, parse_commit_draft, resolve_commit
-from app.services.platform_runtime_settings import decrypt_secret, encrypt_secret, read_review_model, read_setting, write_setting
+from app.services.platform_runtime_settings import decrypt_secret, encrypt_secret, read_ai_model, read_setting, write_setting
 from app.services.schedule_timing import shanghai_now
 
 
@@ -180,7 +180,7 @@ async def review_configuration(db: AsyncSession, value: dict) -> tuple[GitLabTar
     config = gitlab_review_config(value)
     if not settings.code_review_image.strip():
         raise CodeReviewError("代码审查执行镜像尚未配置，请联系管理员")
-    model = await read_review_model(db)
+    model = await read_ai_model(db)
     if not model.get("model") or not model.get("base_url"):
         raise CodeReviewError("请联系管理员在基础设置中配置支持工具调用的 AI 模型")
     return config

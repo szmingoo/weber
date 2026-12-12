@@ -3,9 +3,10 @@ MODULES = [
     {"key": "/dashboard", "label": "运行总览"},
     {"key": "/tasks", "label": "数据对比"},
     {"key": "/schedules", "label": "定时任务"},
+    {"key": "/sql-generator", "label": "SQL 生成器"},
     {"key": "/apitest", "label": "接口测试", "children": [
         {"key": "/apitest/interfaces", "label": "单接口测试"},
-        {"key": "/integration-tests", "label": "回归测试"},
+        {"key": "/integration-tests", "label": "自动化测试"},
         {"key": "/performancetest", "label": "性能测试"},
     ]},
     {"key": "/smart-test", "label": "智能测试"},

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +17,7 @@ from app.models import PlatformAppSetting, PlatformRoleModuleVisibility, Platfor
 from app.services.harness_workspace import HarnessWorkspaceError, apply_harness_model_config
 from app.services.model_connection import probe_model_connection
 from app.services.platform_modules import MODULES, MODULE_KEYS, normalize_modules
-from app.services.model_providers import harness_model_config, model_origin, normalized_model, public_model
+from app.services.model_providers import harness_models_config, model_origin, normalized_model, public_model
 from app.services.platform_runtime_settings import (
     DINGTALK_KEY,
     FIGMA_KEY,
@@ -33,6 +33,7 @@ from app.services.platform_runtime_settings import (
 )
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
+_MODEL_UPDATE_LOCK = asyncio.Lock()
 
 class RoleModulesIn(BaseModel):
     modules: list[str] = Field(max_length=len(MODULE_KEYS))
@@ -255,8 +256,7 @@ async def get_runtime_secret(
     return {"secret": secret}
 
 
-async def resolve_model_config(db: AsyncSession, key: str, payload: ModelConfigIn) -> tuple[dict, str | None]:
-    existing = await read_setting(db, key)
+async def resolve_model_config(existing: dict, payload: ModelConfigIn) -> tuple[dict, str | None]:
     existing_key = existing.get("api_key_encrypted")
     base_url = str(payload.base_url).rstrip("/")
     if base_url.endswith("/chat/completions"):
@@ -284,6 +284,12 @@ async def resolve_model_config(db: AsyncSession, key: str, payload: ModelConfigI
         **({"context_window": payload.context_window} if payload.context_window is not None else {}),
         **({"max_tokens": payload.max_tokens} if payload.max_tokens is not None else {}),
     })
+    if base_url == existing.get("base_url") and value["model"] == existing.get("model"):
+        for field in ("context_window", "max_tokens"):
+            if getattr(payload, field) is None and field in existing:
+                value[field] = existing[field]
+        if "supports_images" in existing:
+            value["supports_images"] = existing["supports_images"]
     if value["provider"] in {"deepseek", "qwen"} and not api_key:
         raise HTTPException(422, "请输入当前模型服务的 API Key")
     if value["max_tokens"] >= value["context_window"]:
@@ -296,22 +302,50 @@ async def test_model_settings(
     kind: Literal["model", "text_model"],
     payload: ModelConfigIn,
     response: Response,
+    save: bool = False,
     _: PlatformUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    config, api_key = await resolve_model_config(db, kind, payload)
+    previous = await read_setting(db, kind)
+    config, api_key = await resolve_model_config(previous, payload)
     await db.rollback()
-    return await probe_model_connection(config, api_key, vision=kind == MODEL_KEY)
+    result = await probe_model_connection(config, api_key, vision=kind == MODEL_KEY)
+    if not result["ok"] or not save:
+        return result
+    config["supports_images"] = kind == MODEL_KEY
+    applied = await save_and_apply_model(db, kind, config, api_key, previous)
+    message = "连接成功，配置已保存并应用" if applied else "连接成功且配置已保存，智能测试同步失败，请重试应用"
+    return {**result, "message": message, "model": public_model(config), "applied": applied}
 
 
-async def save_model_config(db: AsyncSession, key: str, payload: ModelConfigIn) -> tuple[dict, str | None]:
-    value, api_key = await resolve_model_config(db, key, payload)
+async def save_and_apply_model(
+    db: AsyncSession, key: str, value: dict, api_key: str | None, previous: dict,
+) -> bool:
     if api_key and not value.get("api_key_encrypted"):
         value["api_key_encrypted"] = await asyncio.to_thread(encrypt_secret, api_key)
-    await write_setting(db, key, value)
-    await db.commit()
-    return value, api_key
+    async with _MODEL_UPDATE_LOCK:
+        # The test used this snapshot, including the saved credential. A stale test
+        # must never overwrite settings changed while the model was responding.
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('platform-model-settings', 0))"))
+        if await read_setting(db, key) != previous:
+            await db.rollback()
+            raise HTTPException(409, "模型配置已更新，请刷新后重新测试")
+        if value != previous:
+            await write_setting(db, key, value)
+        await db.commit()
+        other = await read_setting(db, TEXT_MODEL_KEY if key == MODEL_KEY else MODEL_KEY)
+        await db.rollback()
+        try:
+            other_config, other_key = await asyncio.to_thread(decode_model, other)
+            if key == MODEL_KEY:
+                harness_config = harness_models_config(value, api_key, other_config, other_key)
+            else:
+                harness_config = harness_models_config(other_config, other_key, value, api_key)
+            await apply_harness_model_config(harness_config)
+        except (RuntimeError, HarnessWorkspaceError):
+            return False
+    return True
 
 
 @router.put("/runtime/model")
@@ -320,25 +354,7 @@ async def update_model_settings(
     _: PlatformUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
-    value, api_key = await save_model_config(db, MODEL_KEY, payload)
-    text = await read_setting(db, TEXT_MODEL_KEY)
-    await db.rollback()
-    text_config, text_key = await asyncio.to_thread(decode_model, text)
-    await sync_harness_models(value, api_key, text_config, text_key)
-    return {"model": public_model(value)}
-
-
-async def sync_harness_models(vision: dict, vision_key: str | None, text: dict | None, text_key: str | None) -> None:
-    payload = harness_model_config(vision, vision_key)
-    if text:
-        payload["text_model"] = harness_model_config(text, text_key)
-    try:
-        await apply_harness_model_config(payload)
-    except HarnessWorkspaceError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="模型配置已保存，但模型服务未能更新；请重试保存或检查 Harness 服务",
-        ) from exc
+    return await update_model_without_probe(db, MODEL_KEY, payload)
 
 
 @router.put("/runtime/text_model")
@@ -347,11 +363,15 @@ async def update_text_model_settings(
     _: PlatformUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
-    value, api_key = await save_model_config(db, TEXT_MODEL_KEY, payload)
-    vision = await read_setting(db, MODEL_KEY)
+    return await update_model_without_probe(db, TEXT_MODEL_KEY, payload)
+
+
+async def update_model_without_probe(db: AsyncSession, kind: str, payload: ModelConfigIn):
+    previous = await read_setting(db, kind)
+    value, api_key = await resolve_model_config(previous, payload)
     await db.rollback()
-    vision_config, vision_key = await asyncio.to_thread(decode_model, vision)
-    await sync_harness_models(vision_config or {}, vision_key, value, api_key)
+    if not await save_and_apply_model(db, kind, value, api_key, previous):
+        raise HTTPException(503, "模型配置已保存，但模型服务未能更新；请重试保存或检查 Harness 服务")
     return {"model": public_model(value)}
 
 

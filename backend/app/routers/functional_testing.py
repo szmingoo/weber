@@ -110,7 +110,7 @@ def xlsx_response(content, name):
 @router.get("/capabilities")
 async def capabilities(_owner: str = Depends(require_business_tests)):
     try:
-        config, _key = await asyncio.to_thread(model_configuration, requires_vision=True)
+        config, _key = await asyncio.to_thread(model_configuration)
         ready, model, error = True, config["model"], None
     except ReviewError as exc:
         ready, model, error = False, "", str(exc)
@@ -175,10 +175,6 @@ async def create_job(kind: Kind = Form(...), title: str = Form(default="", max_l
             raise HTTPException(422, "请导入需要评审的用例文件")
         if kind == "generate" and case_file is not None:
             raise HTTPException(422, "用例生成只需上传需求文档")
-        try:
-            await asyncio.to_thread(model_configuration, requires_vision=True)
-        except ReviewError as exc:
-            raise HTTPException(503, str(exc)) from None
         await db.rollback()
         metadata, sources, cases, images, total_bytes = [], [], [], [], 0
         async with _UPLOAD_LIMIT:
@@ -213,6 +209,10 @@ async def create_job(kind: Kind = Form(...), title: str = Form(default="", max_l
             sources.insert(0, {"id": "description", "file_id": "description", "filename": "需求描述", "location": "用户输入", "text": description.strip()})
         if not images and not any(source["text"] for source in sources):
             raise DocumentError("没有提取到文字或图片；请上传包含文字或可识别图片的文档")
+        try:
+            await asyncio.to_thread(model_configuration, requires_vision=bool(images))
+        except ReviewError as exc:
+            raise HTTPException(503, str(exc)) from None
         automatic_title = metadata[0]["name"] if metadata else " ".join(description.strip().split())[:80]
         return await enqueue(db, owner, kind, title.strip() or automatic_title, description.strip(), metadata, sources, cases, images)
     except DocumentError as exc:
@@ -274,7 +274,7 @@ async def retry_job(job_id: int, owner: str = Depends(require_business_tests), d
     if not any(source.get("file_id", "").startswith("f") and source.get("kind") != "historical_defect" for source in row.sources):
         raise HTTPException(422, "该任务缺少需求文档，请新建任务上传后处理")
     try:
-        await asyncio.to_thread(model_configuration, requires_vision=True)
+        await asyncio.to_thread(model_configuration, requires_vision=bool(row.images))
     except ReviewError as exc:
         raise HTTPException(503, str(exc)) from None
     values = (row.kind, row.title, row.description, copy.deepcopy(row.files), copy.deepcopy(row.sources), copy.deepcopy(row.input_cases), copy.deepcopy(row.images or []))

@@ -184,7 +184,7 @@ async def lifecycle_checks():
             db.add(account); db.flush(); users.append((account.id, account.username)); owners.append(f"user:{account.id}")
         db.add(PlatformRoleModuleVisibility(role=users and f"qa{suffix}", modules=[])); roles.append(f"qa{suffix}"); db.commit()
     headers = [{"Cookie": f"{settings.auth_cookie_name}={issue_session(name)}"} for _, name in users]
-    def fake(config, key, schema, instruction, material):
+    def fake(config, key, schema, instruction, material, images=None):
         calls.append(schema.__name__)
         if schema is Plan:
             source_ids = [source["source_id"] for source in material["sources"]]
@@ -265,7 +265,7 @@ async def lifecycle_checks():
                     prompt_file = Path(directory) / "用例编写.md"
                     prompt_file.write_text("本任务提示词版本甲", encoding="utf-8")
                     instructions = []
-                    def replace_during_job(config, key, schema, instruction, material):
+                    def replace_during_job(config, key, schema, instruction, material, images=None):
                         instructions.append(instruction)
                         prompt_file.write_text("下一任务提示词版本乙", encoding="utf-8")
                         return fake(config, key, schema, instruction, material)
@@ -289,7 +289,7 @@ async def lifecycle_checks():
                     final_events.append("CaseDocument")
                     assert "CaseAuditBatch" in final_events
                     return export_cases(*args, **kwargs)
-                def english_generated(config, key, schema, instruction, material):
+                def english_generated(config, key, schema, instruction, material, images=None):
                     final_events.append(schema.__name__)
                     if schema is CaseTranslation:
                         assert set(material) == {"items"} and sentinel not in json.dumps(material)
@@ -322,7 +322,7 @@ async def lifecycle_checks():
                     assert after["name"] == "  3. 中文译文 - R-0099  "
                     assert after["steps"] == after["expected"] == ["  3. 中文译文 - R-0099  "]
                 print("PASS Chinese cases skip translation; only final English text translates, without requirement text, metadata or postprocessing")
-                def mixed_methods(config, key, schema, instruction, material):
+                def mixed_methods(config, key, schema, instruction, material, images=None):
                     if schema is Plan:
                         source_ids = [source["source_id"] for source in material["sources"]]
                         return Plan(summary="按适用方法设计登录测试", rules=[{**RULE, "source_ids": source_ids}], scenarios=[{"name": "登录流程", "focus": ["登录主流程", "异常分支"], "methods": METHODS, "source_ids": source_ids, "rule_ids": ["login"], "flow_type": "主流程", "flow": ["触发登录", "校验账号", "建立登录态"], "needs_confirmation": False}], questions=[], dimension_checks=DIMENSION_CHECKS, method_checks=method_checks_for(*METHODS))
@@ -348,7 +348,7 @@ async def lifecycle_checks():
                 assert not {"覆盖自检", "规则覆盖对照表"}.intersection(workbook.sheetnames)
                 assert "P0" not in mixed["result"]["summary"]
                 workbook.close()
-                def inconsistent_draft(config, key, schema, instruction, material):
+                def inconsistent_draft(config, key, schema, instruction, material, images=None):
                     value = fake(config, key, schema, instruction, material)
                     if schema is CaseBatch:
                         value.cases[0].steps = ["不输入手机号，输入有效密码并提交"]
@@ -442,7 +442,7 @@ async def lifecycle_checks():
                 with patch("app.routers.functional_testing.MAX_TOTAL_BYTES", 10):
                     assert (await client.post(root + "/jobs", data={"kind": "generate", "description": "登录规则"}, files=[("files", ("req.txt", b"12345678")), ("defect_files", ("bug.txt", b"12345678"))])).status_code == 422
                 history_materials = []
-                def historical_fake(config, key, schema, instruction, material):
+                def historical_fake(config, key, schema, instruction, material, images=None):
                     if schema is Plan:
                         assert any(source["kind"] == "historical_defect" for source in material["sources"])
                         history_materials.append(material)
@@ -494,7 +494,7 @@ async def lifecycle_checks():
                     return export_cases(*args, **kwargs)
                 with SyncSessionLocal() as db:
                     input_snapshot = copy.deepcopy(db.get(FunctionalTestJob, translated_id).input_cases)
-                def reviewed_translation(config, key, schema, instruction, material):
+                def reviewed_translation(config, key, schema, instruction, material, images=None):
                     review_events.append(schema.__name__)
                     if schema is CaseTranslation:
                         assert "CaseDedupeReview" in review_events and "CaseAuditBatch" in review_events and "CaseDocument" in review_events
@@ -581,7 +581,9 @@ async def lifecycle_checks():
             assert (await client.get(root + "/template", headers=headers[2])).status_code == 403
             assert (await client.get("/api/requirement-reviews", headers=headers[2])).status_code == 403
             tree = (await client.get("/api/settings/module-visibility")).json()["available_modules"]
-            assert [child["label"] for child in next(node for node in tree if node["key"] == "/business-tests")["children"]] == ["需求评审", "用例生成", "用例评审", "自动化测试", "UI对比测试"]
+            assert [child["label"] for child in next(node for node in tree if node["key"] == "/business-tests")["children"]] == [
+                "需求评审", "用例生成", "用例评审", "自动化测试", "弱网测试", "UI对比测试",
+            ]
             assert (await client.put("/api/settings/module-visibility/user", json={"modules": ["/unknown"]})).status_code == 422
             assert (await client.put("/api/settings/module-visibility/user", json={"modules": ["/dashboard", "/dashboard"]})).status_code == 422
             assert (await client.put("/api/settings/module-visibility/user", headers=headers[2], json={"modules": []})).status_code == 403

@@ -73,7 +73,7 @@ def run_review(review_id: int) -> None:
             target_from_url(row.mr_url, target.base_url, target.projects)
         try:
             token = decrypt_secret(encrypted)
-            model, model_key = get_model_config(prefer_text=True)
+            model, model_key = get_model_config()
         except (RuntimeError, SQLAlchemyError):
             raise CodeReviewError("无法读取审查凭证或模型配置，请联系管理员") from None
         if not model or not model.get("base_url") or not model.get("model"):
